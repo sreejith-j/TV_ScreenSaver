@@ -1,15 +1,14 @@
 package com.ambient.tv.screensaver
 
 import android.content.Intent
+import android.net.Uri
 import android.content.ComponentName
 import android.os.Bundle
 import android.provider.Settings
-import android.text.InputType
 import android.text.format.DateFormat
 import android.view.View
 import android.app.TimePickerDialog
 import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.content.pm.PackageManager
@@ -21,6 +20,7 @@ import com.ambient.tv.screensaver.data.ParticleMode
 import com.ambient.tv.screensaver.data.LocationMode
 import com.ambient.tv.screensaver.data.PreferencesManager
 import com.ambient.tv.screensaver.data.WeatherRepository
+import com.ambient.tv.screensaver.data.WeatherLocation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,6 +47,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardSchedule: View
     private lateinit var cardDisplayScale: View
     private lateinit var cardSetupCheck: View
+    private lateinit var cardPhotoScene: View
+    private lateinit var cardSystemDimming: View
+    private lateinit var cardQuickPreset: View
 
     private lateinit var tvDreamSettingsValue: TextView
     private lateinit var tvDisplayModeValue: TextView
@@ -63,12 +66,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvScheduleValue: TextView
     private lateinit var tvDisplayScaleValue: TextView
     private lateinit var tvSetupCheckValue: TextView
+    private lateinit var tvPhotoSceneValue: TextView
+    private lateinit var tvSystemDimmingValue: TextView
+    private lateinit var tvQuickPresetValue: TextView
 
     private val activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val weatherRepository by lazy { WeatherRepository(applicationContext) }
 
     companion object {
         private const val DREAM_COMPONENT = "com.ambient.tv.screensaver/.AmbientDreamService"
+        private const val REQUEST_PHOTOS = 501
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,6 +119,9 @@ class MainActivity : AppCompatActivity() {
         cardSchedule = findViewById(R.id.cardSchedule)
         cardDisplayScale = findViewById(R.id.cardDisplayScale)
         cardSetupCheck = findViewById(R.id.cardSetupCheck)
+        cardPhotoScene = findViewById(R.id.cardPhotoScene)
+        cardSystemDimming = findViewById(R.id.cardSystemDimming)
+        cardQuickPreset = findViewById(R.id.cardQuickPreset)
 
         tvDreamSettingsValue = findViewById(R.id.tvDreamSettingsValue)
         tvDisplayModeValue = findViewById(R.id.tvDisplayModeValue)
@@ -128,6 +138,9 @@ class MainActivity : AppCompatActivity() {
         tvScheduleValue = findViewById(R.id.tvScheduleValue)
         tvDisplayScaleValue = findViewById(R.id.tvDisplayScaleValue)
         tvSetupCheckValue = findViewById(R.id.tvSetupCheckValue)
+        tvPhotoSceneValue = findViewById(R.id.tvPhotoSceneValue)
+        tvSystemDimmingValue = findViewById(R.id.tvSystemDimmingValue)
+        tvQuickPresetValue = findViewById(R.id.tvQuickPresetValue)
     }
 
     private fun isCurrentlyDefaultDream(): Boolean {
@@ -233,6 +246,10 @@ class MainActivity : AppCompatActivity() {
             }
         } else "Off · day settings are always used"
         tvDisplayScaleValue.text = "${prefs.displayScalePercent}% · compact through large"
+        val photoCount = prefs.getPhotoUris().size
+        tvPhotoSceneValue.text = if (prefs.isPhotoSceneEnabled && photoCount > 0) "On · $photoCount selected photos" else "Off · $photoCount selected"
+        tvSystemDimmingValue.text = if (prefs.allowSystemScreenDimming) "Allowed · device may still ignore app brightness" else "Blocked while active · app controls profile dimming"
+        tvQuickPresetValue.text = "${prefs.displayMode.displayName} · ${if (prefs.isAuraEnabled) "aura" else "black background"} · ${prefs.particleMode.displayName}"
     }
 
     private fun weatherCacheSummary(): String {
@@ -245,13 +262,14 @@ class MainActivity : AppCompatActivity() {
     private fun showWeatherSettings() {
         val options = arrayOf(
             "Enable / refresh automatic network location",
-            "Set a manual location",
+            "Search and save a city",
+            "Choose a saved city",
             "Refresh weather now",
             "Turn weather off and clear saved weather/location"
         )
         AlertDialog.Builder(this)
             .setTitle("Weather and location")
-            .setMessage("Weather is off by default. Automatic location sends your network IP to ipwho.is to estimate a city; the resulting coordinates are sent to Open-Meteo for weather. A manual location avoids the IP lookup.")
+            .setMessage("Weather is off by default. Automatic location sends your network IP to ipwho.is to estimate a city. City search sends the entered name to Open-Meteo Geocoding; it does not use the IP lookup. Coordinates are sent to Open-Meteo for weather.")
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> {
@@ -262,15 +280,16 @@ class MainActivity : AppCompatActivity() {
                         prefs.isWeatherEnabled = true
                         refreshWeather()
                     }
-                    1 -> showManualLocationDialog()
-                    2 -> {
+                    1 -> showCitySearchDialog()
+                    2 -> showSavedWeatherLocations()
+                    3 -> {
                         if (!prefs.isWeatherEnabled) {
                             Toast.makeText(this, "Enable weather first", Toast.LENGTH_SHORT).show()
                         } else refreshWeather()
                     }
-                    3 -> AlertDialog.Builder(this)
+                    4 -> AlertDialog.Builder(this)
                         .setTitle("Turn weather off?")
-                        .setMessage("This removes cached weather, automatic coordinates, and any manual location from this app.")
+                        .setMessage("This removes cached weather, automatic coordinates, and saved city locations from this app.")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Turn off and clear") { _, _ ->
                             prefs.isWeatherEnabled = false
@@ -285,60 +304,72 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showManualLocationDialog() {
+    private fun showCitySearchDialog() {
         val cityInput = EditText(this).apply {
-            hint = "City label (for example, London)"
+            hint = "City name"
             setSingleLine(true)
-        }
-        val latitudeInput = EditText(this).apply {
-            hint = "Latitude (-90 to 90)"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setSingleLine(true)
-        }
-        val longitudeInput = EditText(this).apply {
-            hint = "Longitude (-180 to 180)"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setSingleLine(true)
-        }
-        val existing = prefs.getManualLocation()
-        if (existing != null) {
-            cityInput.setText(existing.third)
-            latitudeInput.setText(existing.first.toString())
-            longitudeInput.setText(existing.second.toString())
-        }
-        val fields = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (20 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad / 2, pad, 0)
-            addView(cityInput)
-            addView(latitudeInput)
-            addView(longitudeInput)
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Manual weather location")
-            .setMessage("Enter coordinates for the forecast. These are stored on this device and sent to Open-Meteo.")
-            .setView(fields)
+            .setTitle("Search city")
+            .setMessage("The search term is sent to Open-Meteo Geocoding to find matching places. Saved coordinates stay on this device until cleared.")
+            .setView(cityInput)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save and enable", null)
+            .setPositiveButton("Search", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val city = cityInput.text.toString().trim()
-                val latitude = latitudeInput.text.toString().toDoubleOrNull()
-                val longitude = longitudeInput.text.toString().toDoubleOrNull()
-                if (city.isEmpty() || latitude == null || longitude == null || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) {
-                    Toast.makeText(this, "Enter a label and valid coordinates", Toast.LENGTH_LONG).show()
+                val query = cityInput.text.toString().trim()
+                if (query.length < 2) {
+                    Toast.makeText(this, "Enter at least two characters", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
-                prefs.clearWeatherData()
-                prefs.saveManualLocation(latitude, longitude, city)
-                prefs.locationMode = LocationMode.MANUAL
-                prefs.isWeatherEnabled = true
                 dialog.dismiss()
-                refreshWeather()
+                activityScope.launch {
+                    val locations = weatherRepository.searchLocations(query)
+                    if (locations.isEmpty()) {
+                        Toast.makeText(this@MainActivity, "No places found; try adding a region or country", Toast.LENGTH_LONG).show()
+                    } else {
+                        showWeatherLocationResults(locations)
+                    }
+                }
             }
         }
         dialog.show()
+    }
+
+    private fun showWeatherLocationResults(locations: List<WeatherLocation>) {
+        AlertDialog.Builder(this)
+            .setTitle("Choose location")
+            .setItems(locations.map { it.label }.toTypedArray()) { _, index ->
+                prefs.clearCachedForecast()
+                prefs.saveWeatherLocation(locations[index])
+                prefs.locationMode = LocationMode.MANUAL
+                prefs.isWeatherEnabled = true
+                updateCardSummaries()
+                refreshWeather()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showSavedWeatherLocations() {
+        val locations = prefs.getSavedWeatherLocations()
+        if (locations.isEmpty()) {
+            Toast.makeText(this, "No saved cities yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Saved cities")
+            .setItems(locations.map { it.label }.toTypedArray()) { _, index ->
+                prefs.clearCachedForecast()
+                prefs.setActiveWeatherLocation(locations[index])
+                prefs.locationMode = LocationMode.MANUAL
+                prefs.isWeatherEnabled = true
+                updateCardSummaries()
+                refreshWeather()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun refreshWeather() {
@@ -383,7 +414,9 @@ class MainActivity : AppCompatActivity() {
             "Set day profile start",
             "Choose night clock style",
             "Choose night particle effect",
-            "Cycle night profile brightness"
+            "Cycle night profile brightness",
+            "Preview day profile",
+            "Preview night profile"
         )
         AlertDialog.Builder(this)
             .setTitle("Day and night profiles")
@@ -396,11 +429,112 @@ class MainActivity : AppCompatActivity() {
                     3 -> showNightClockChoices()
                     4 -> showNightParticleChoices()
                     5 -> prefs.cycleNightProfileBrightness()
+                    6 -> launchProfilePreview(false)
+                    7 -> launchProfilePreview(true)
                 }
                 updateCardSummaries()
             }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    private fun launchProfilePreview(isNight: Boolean) {
+        startActivity(Intent(this, PreviewActivity::class.java).putExtra(PreviewActivity.EXTRA_PROFILE, if (isNight) "night" else "day"))
+    }
+
+    private fun showPhotoSceneSettings() {
+        val uris = prefs.getPhotoUris()
+        val actions = arrayOf("Select photos", if (prefs.isPhotoSceneEnabled) "Turn photo scene off" else "Turn photo scene on", "Clear selected photos")
+        AlertDialog.Builder(this)
+            .setTitle("Personal photo scene")
+            .setMessage("Choose up to 30 images through Android's document picker. The app keeps access only to selected images; no broad storage permission is requested. Photos stay on this device.")
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> openPhotoPicker()
+                    1 -> {
+                        prefs.isPhotoSceneEnabled = !prefs.isPhotoSceneEnabled
+                        updateCardSummaries()
+                    }
+                    2 -> {
+                        uris.forEach { uri -> runCatching { contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+                        prefs.clearPhotoUris()
+                        updateCardSummaries()
+                    }
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showQuickPresets() {
+        val options = arrayOf("OLED Minimal", "Balanced Ambient", "Night Friendly")
+        AlertDialog.Builder(this)
+            .setTitle("Quick display preset")
+            .setMessage("Presets change display appearance only. Weather, location, and photos keep their current settings.")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        prefs.displayMode = DisplayMode.HORIZONTAL
+                        prefs.isAuraEnabled = false
+                        prefs.particleMode = ParticleMode.OFF
+                        prefs.isBurnInProtectionEnabled = true
+                    }
+                    1 -> {
+                        prefs.displayMode = DisplayMode.HORIZONTAL
+                        prefs.isAuraEnabled = true
+                        prefs.particleMode = ParticleMode.AUTO
+                        prefs.isBurnInProtectionEnabled = true
+                    }
+                    2 -> {
+                        prefs.scheduleEnabled = true
+                        prefs.nightDisplayMode = DisplayMode.STACKED
+                        prefs.nightParticleMode = ParticleMode.OFF
+                        prefs.nightProfileBrightness = 28
+                    }
+                }
+                updateCardSummaries()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun openPhotoPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQUEST_PHOTOS)
+    }
+
+    @Deprecated("Handled for ACTION_OPEN_DOCUMENT compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_PHOTOS || resultCode != RESULT_OK || data == null) return
+        val selected = buildList {
+            data.clipData?.let { clip -> for (index in 0 until clip.itemCount) add(clip.getItemAt(index).uri) }
+            data.data?.let(::add)
+        }.distinct().take(30)
+        if (selected.isEmpty()) return
+        val accessFlags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        val uris = selected.mapNotNull { uri ->
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, accessFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                uri.toString()
+            }.getOrNull()
+        }
+        if (uris.isEmpty()) {
+            Toast.makeText(this, "Could not keep access to the selected photos", Toast.LENGTH_LONG).show()
+            return
+        }
+        prefs.getPhotoUris().filterNot { it in uris }.forEach { oldUri ->
+            runCatching { contentResolver.releasePersistableUriPermission(Uri.parse(oldUri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
+        prefs.setPhotoUris(uris)
+        prefs.isPhotoSceneEnabled = true
+        updateCardSummaries()
     }
 
     private fun showScheduleTimePicker(isNightStart: Boolean) {
@@ -539,6 +673,12 @@ class MainActivity : AppCompatActivity() {
             prefs.cycleDisplayScalePercent()
             updateCardSummaries()
         }
+        cardPhotoScene.setOnClickListener { showPhotoSceneSettings() }
+        cardSystemDimming.setOnClickListener {
+            prefs.allowSystemScreenDimming = !prefs.allowSystemScreenDimming
+            updateCardSummaries()
+        }
+        cardQuickPreset.setOnClickListener { showQuickPresets() }
     }
 
     private fun activateScreensaver() {

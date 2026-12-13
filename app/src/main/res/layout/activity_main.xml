@@ -71,6 +71,15 @@
                 android:layout_weight="1"
                 android:orientation="vertical">
 
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="Display &amp; setup"
+                    android:textColor="@color/text_tertiary"
+                    android:textSize="14sp" />
+
                 <!-- Card 1: Instant Preview -->
                 <LinearLayout
                     android:id="@+id/cardPreview"
@@ -98,6 +107,32 @@
                         android:fontFamily="sans-serif"
                         android:text="Launch fullscreen now (press Back to return)"
                         android:textColor="@color/text_secondary"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/cardQuickPreset"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_card_selector"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Quick Display Preset"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp" />
+                    <TextView
+                        android:id="@+id/tvQuickPresetValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="Choose a display setup"
+                        android:textColor="@color/text_accent"
                         android:textSize="14sp" />
                 </LinearLayout>
 
@@ -285,6 +320,32 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
+                <LinearLayout
+                    android:id="@+id/cardPhotoScene"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card_selector"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Personal Photo Scene"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp" />
+                    <TextView
+                        android:id="@+id/tvPhotoSceneValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="Off · no photos selected"
+                        android:textColor="@color/text_accent"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
             </LinearLayout>
 
             <!-- Right Column: Weather, Dimmer & Display Settings -->
@@ -294,6 +355,15 @@
                 android:layout_marginStart="14dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="Weather &amp; profiles"
+                    android:textColor="@color/text_tertiary"
+                    android:textSize="14sp" />
 
                 <LinearLayout
                     android:id="@+id/cardWeatherLocation"
@@ -565,6 +635,31 @@
                         android:layout_marginTop="3dp"
                         android:fontFamily="sans-serif"
                         android:text="Smooth pixel shift every 2 mins"
+                        android:textColor="@color/text_accent"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/cardSystemDimming"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card_selector"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Allow System Screen Dimming"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp" />
+                    <TextView
+                        android:id="@+id/tvSystemDimmingValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
                         android:textColor="@color/text_accent"
                         android:textSize="14sp" />
                 </LinearLayout>

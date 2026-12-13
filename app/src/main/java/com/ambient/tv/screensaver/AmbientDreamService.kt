@@ -2,6 +2,7 @@ package com.ambient.tv.screensaver
 
 import android.service.dreams.DreamService
 import com.ambient.tv.screensaver.ui.AmbientDisplayView
+import com.ambient.tv.screensaver.data.PreferencesManager
 
 class AmbientDreamService : DreamService() {
 
@@ -13,7 +14,7 @@ class AmbientDreamService : DreamService() {
         // Standard screensaver setup: non-interactive dismisses on any key press
         isInteractive = false
         isFullscreen = true
-        isScreenBright = true
+        isScreenBright = !PreferencesManager(this).allowSystemScreenDimming
 
         ambientView = AmbientDisplayView(this)
         setContentView(ambientView)

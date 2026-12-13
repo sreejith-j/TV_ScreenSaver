@@ -25,8 +25,18 @@
 *.keystore
 *.p12
 *.pfx
+*.pem
+*.key
 keystore.properties
 key.properties
+secrets.properties
+
+# Local environment and machine-specific credentials
+.env
+.env.*
+!.env.example
+/secrets/
+/credentials/
 
 # Operating system files
 .DS_Store

@@ -7,13 +7,19 @@ Ambient TV is an Android TV / Google TV screensaver that displays a clock, date,
 - Four clock styles: horizontal, stacked, analog, and monospaced digital.
 - Eight accent choices, including a circadian theme that updates while the screensaver is running.
 - Optional day and night profiles with configurable start times, a separate night clock style, particle effect, and brightness.
-- Four display-size settings to make the content smaller for overscan or larger for comfortable viewing.
-- Optional weather and animated rain, snow, stars, and sun motes.
+- Four display-size settings to make the content smaller for overscan or larger for comfortable viewing, plus quick appearance presets.
+- Optional weather with current conditions, sunrise/sunset, a four-hour strip, and animated cloud, fog, rain, snow, thunder, or clear-sky effects.
+- Searchable city locations with up to five saved places; automatic network-based location remains optional.
+- An optional local photo scene that rotates through up to 30 images selected with Android's document picker. Access is limited to the selected images and no broad storage permission is requested.
+- A true canvas-drawn 5×7 dot-matrix clock, plus day/night profile previews that do not change saved settings.
+- Optional system-level screen dimming; device behavior varies, while in-app profile brightness remains available.
 - Adjustable night dimming, aura toggle, temperature/time formats, date style, digital seconds, and slow content shifting for burn-in mitigation.
 - Full-screen preview and settings navigable with a TV remote.
 - A setup checker that reports service registration, screensaver selection, enabled state, and whether direct secure-setting access is available.
 
-Weather is **off by default**. Enable it from **Weather and Location** in the app settings. You can use automatic network-based location or enter a label and coordinates manually. Automatic location sends the network IP to `ipwho.is` to estimate a city; weather coordinates are sent to Open-Meteo. Manual mode skips the IP lookup. Weather data and location settings are stored locally, and **Turn weather off and clear** removes them. Cached weather is shown for up to 12 hours; the display reports its age and credits Open-Meteo, identifies that values are formatted by Ambient TV, and links to the data license. Open-Meteo's free API is for non-commercial use; commercial distribution should use an appropriate plan.
+Weather is **off by default**. Enable it from **Weather and Location** in the app settings. You can use automatic network-based location or search for a city and save up to five places. Automatic location sends the network IP to `ipwho.is` to estimate a city; city search sends the entered search term to Open-Meteo's geocoding service, which uses GeoNames data; selected coordinates are sent to Open-Meteo for forecasts. Choosing a saved city skips the IP lookup. Weather and place settings are stored locally, and **Turn weather off and clear** removes them. Cached weather is shown for up to 12 hours; the display reports its age and provides data attribution and a license link. Open-Meteo's free API is for non-commercial use; commercial distribution should use an appropriate plan.
+
+The optional photo scene uses the Android document picker. Only explicitly selected image URIs are retained on device, with persistent read access so the screensaver can display them later. **Clear selected photos** removes the stored list and releases those URI grants. Photo bytes are decoded at reduced resolution for display.
 
 The particle animation is paced at about 30 frames per second and stops when effects are disabled. The project does not currently publish power or CPU benchmark results, so performance will vary by TV hardware. Day settings remain the main display settings; when profiles are enabled, the selected night profile takes over during its configured time range.
 
@@ -70,7 +76,7 @@ To return to the TV's built-in screensaver, use that device's settings UI or res
 
 Bug reports and pull requests are welcome. Include the TV model, Android / Google TV version, reproduction steps, and relevant logs for device-specific issues. Please avoid posting public IP addresses, precise home coordinates, or other private location data in issue reports.
 
-The GitHub Actions workflow builds the debug APK and runs Android lint on pushes and pull requests. There are currently no automated UI or device tests; testing on a physical TV remains useful for remote navigation, screensaver activation, and visual behavior.
+The GitHub Actions workflow runs local unit tests and Android lint, then builds the debug APK on pushes and pull requests. The unit tests cover schedule boundaries and weather-to-effect mapping; testing on a physical TV remains useful for remote navigation, screensaver activation, photo providers, and visual behavior.
 
 ## License
 

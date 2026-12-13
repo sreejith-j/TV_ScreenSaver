@@ -10,11 +10,17 @@ data class WeatherData(
     val humidityPercent: Int,
     val weatherCode: Int,
     val location: String,
-    val updatedAtMillis: Long = 0L
+    val updatedAtMillis: Long = 0L,
+    val isDay: Boolean? = null,
+    val sunrise: String? = null,
+    val sunset: String? = null,
+    val hourlyForecast: List<HourlyForecast> = emptyList()
 ) {
     fun getFormattedTemp(isCelsius: Boolean): String {
         return formatTemp(temperatureCelsius, isCelsius)
     }
+
+    fun getFormattedTemp(tempCelsius: Float, isCelsius: Boolean): String = formatTemp(tempCelsius, isCelsius)
 
     fun getFormattedFeelsLike(isCelsius: Boolean): String {
         return "Feels ${formatTemp(feelsLikeCelsius, isCelsius)}"
@@ -40,8 +46,8 @@ data class WeatherData(
             2 -> "Partly Cloudy"
             3 -> "Overcast"
             45, 48 -> "Foggy"
-            51, 53, 55 -> "Light Drizzle"
-            61, 63, 65 -> "Rain"
+            51, 53, 55, 56, 57 -> "Drizzle"
+            61, 63, 65, 66, 67 -> "Rain"
             66, 67 -> "Freezing Rain"
             71, 73, 75, 77 -> "Snow"
             80, 81, 82 -> "Rain Showers"
@@ -57,10 +63,28 @@ data class WeatherData(
             0 -> R.drawable.ic_weather_clear
             1, 2, 3 -> R.drawable.ic_weather_clouds
             45, 48 -> R.drawable.ic_weather_fog
-            51, 53, 55, 61, 63, 65, 80, 81, 82 -> R.drawable.ic_weather_rain
+            51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> R.drawable.ic_weather_rain
             71, 73, 75, 77, 85, 86 -> R.drawable.ic_weather_snow
             95, 96, 99 -> R.drawable.ic_weather_thunder
             else -> R.drawable.ic_weather_clouds
         }
     }
+}
+
+data class HourlyForecast(
+    val time: String,
+    val temperatureCelsius: Float,
+    val precipitationProbability: Int,
+    val weatherCode: Int
+)
+
+data class WeatherLocation(
+    val name: String,
+    val region: String,
+    val country: String,
+    val latitude: Double,
+    val longitude: Double
+) {
+    val id: String get() = "${latitude},${longitude}"
+    val label: String get() = listOf(name, region, country).filter { it.isNotBlank() }.distinct().joinToString(", ")
 }

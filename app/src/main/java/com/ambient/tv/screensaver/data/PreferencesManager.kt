@@ -28,6 +28,9 @@ class PreferencesManager(context: Context) {
         const val KEY_NIGHT_PARTICLE_MODE = "key_night_particle_mode"
         const val KEY_NIGHT_PROFILE_BRIGHTNESS = "key_night_profile_brightness"
         const val KEY_DISPLAY_SCALE_PERCENT = "key_display_scale_percent"
+        const val KEY_PHOTO_SCENE_ENABLED = "key_photo_scene_enabled"
+        const val KEY_PHOTO_URIS = "key_photo_uris"
+        const val KEY_SYSTEM_DIMMING = "key_system_dimming"
 
         // Weather Cache Keys
         const val KEY_CACHED_TEMP = "key_cached_temp"
@@ -46,6 +49,12 @@ class PreferencesManager(context: Context) {
         const val KEY_MANUAL_LAT = "key_manual_lat"
         const val KEY_MANUAL_LON = "key_manual_lon"
         const val KEY_MANUAL_CITY = "key_manual_city"
+        const val KEY_SAVED_WEATHER_LOCATIONS = "key_saved_weather_locations"
+        const val KEY_ACTIVE_WEATHER_LOCATION = "key_active_weather_location"
+        const val KEY_CACHED_IS_DAY = "key_cached_is_day"
+        const val KEY_CACHED_SUNRISE = "key_cached_sunrise"
+        const val KEY_CACHED_SUNSET = "key_cached_sunset"
+        const val KEY_CACHED_HOURLY = "key_cached_hourly"
     }
 
     var displayMode: DisplayMode
@@ -135,6 +144,29 @@ class PreferencesManager(context: Context) {
         get() = prefs.getInt(KEY_DISPLAY_SCALE_PERCENT, 100).coerceIn(75, 115)
         set(value) = prefs.edit().putInt(KEY_DISPLAY_SCALE_PERCENT, value.coerceIn(75, 115)).apply()
 
+    var isPhotoSceneEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PHOTO_SCENE_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_PHOTO_SCENE_ENABLED, value).apply()
+
+    var allowSystemScreenDimming: Boolean
+        get() = prefs.getBoolean(KEY_SYSTEM_DIMMING, false)
+        set(value) = prefs.edit().putBoolean(KEY_SYSTEM_DIMMING, value).apply()
+
+    fun getPhotoUris(): List<String> = runCatching {
+        val array = org.json.JSONArray(prefs.getString(KEY_PHOTO_URIS, "[]") ?: "[]")
+        (0 until array.length()).map { array.getString(it) }
+    }.getOrDefault(emptyList())
+
+    fun setPhotoUris(uris: List<String>) {
+        val array = org.json.JSONArray()
+        uris.distinct().take(30).forEach(array::put)
+        prefs.edit().putString(KEY_PHOTO_URIS, array.toString()).apply()
+    }
+
+    fun clearPhotoUris() {
+        prefs.edit().remove(KEY_PHOTO_URIS).putBoolean(KEY_PHOTO_SCENE_ENABLED, false).apply()
+    }
+
     fun cycleDisplayScalePercent() {
         displayScalePercent = when (displayScalePercent) {
             80 -> 90
@@ -145,13 +177,9 @@ class PreferencesManager(context: Context) {
     }
 
     fun isNightProfileActive(calendar: Calendar = Calendar.getInstance()): Boolean {
-        if (!scheduleEnabled || nightStartMinute == dayStartMinute) return false
+        if (!scheduleEnabled) return false
         val now = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
-        return if (nightStartMinute < dayStartMinute) {
-            now >= nightStartMinute && now < dayStartMinute
-        } else {
-            now >= nightStartMinute || now < dayStartMinute
-        }
+        return ProfileSchedule.isNightProfileActive(nightStartMinute, dayStartMinute, now)
     }
 
     fun activeDisplayMode(calendar: Calendar = Calendar.getInstance()): DisplayMode =
@@ -201,10 +229,35 @@ class PreferencesManager(context: Context) {
         val humidity = prefs.getInt(KEY_CACHED_HUMIDITY, 50)
         val code = prefs.getInt(KEY_CACHED_CODE, 0)
         val loc = prefs.getString(KEY_CACHED_LOCATION, "") ?: ""
-        return WeatherData(temp, feels, max, min, humidity, code, loc, updatedAt)
+        val isDayValue = prefs.getInt(KEY_CACHED_IS_DAY, -1)
+        val isDay = if (isDayValue < 0) null else isDayValue == 1
+        val sunrise = prefs.getString(KEY_CACHED_SUNRISE, null)
+        val sunset = prefs.getString(KEY_CACHED_SUNSET, null)
+        val hourlyForecast = runCatching {
+            val array = org.json.JSONArray(prefs.getString(KEY_CACHED_HOURLY, "[]") ?: "[]")
+            (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                HourlyForecast(
+                    time = item.getString("time"),
+                    temperatureCelsius = item.getDouble("temperature").toFloat(),
+                    precipitationProbability = item.getInt("precipitation"),
+                    weatherCode = item.getInt("code")
+                )
+            }
+        }.getOrDefault(emptyList())
+        return WeatherData(temp, feels, max, min, humidity, code, loc, updatedAt, isDay, sunrise, sunset, hourlyForecast)
     }
 
     fun saveWeather(data: WeatherData) {
+        val hourly = org.json.JSONArray().apply {
+            data.hourlyForecast.forEach { forecast ->
+                put(org.json.JSONObject()
+                    .put("time", forecast.time)
+                    .put("temperature", forecast.temperatureCelsius)
+                    .put("precipitation", forecast.precipitationProbability)
+                    .put("code", forecast.weatherCode))
+            }
+        }
         prefs.edit()
             .putFloat(KEY_CACHED_TEMP, data.temperatureCelsius)
             .putFloat(KEY_CACHED_FEELS_LIKE, data.feelsLikeCelsius)
@@ -213,6 +266,10 @@ class PreferencesManager(context: Context) {
             .putInt(KEY_CACHED_HUMIDITY, data.humidityPercent)
             .putInt(KEY_CACHED_CODE, data.weatherCode)
             .putString(KEY_CACHED_LOCATION, data.location)
+            .putInt(KEY_CACHED_IS_DAY, data.isDay?.let { if (it) 1 else 0 } ?: -1)
+            .putString(KEY_CACHED_SUNRISE, data.sunrise)
+            .putString(KEY_CACHED_SUNSET, data.sunset)
+            .putString(KEY_CACHED_HOURLY, hourly.toString())
             .putLong(KEY_LAST_WEATHER_TIME, System.currentTimeMillis())
             .apply()
     }
@@ -244,15 +301,38 @@ class PreferencesManager(context: Context) {
             .remove(KEY_CACHED_TEMP).remove(KEY_CACHED_FEELS_LIKE)
             .remove(KEY_CACHED_TEMP_MAX).remove(KEY_CACHED_TEMP_MIN)
             .remove(KEY_CACHED_HUMIDITY).remove(KEY_CACHED_CODE)
-            .remove(KEY_CACHED_LOCATION).remove(KEY_LAST_WEATHER_TIME).apply()
+            .remove(KEY_CACHED_LOCATION).remove(KEY_LAST_WEATHER_TIME)
+            .remove(KEY_CACHED_IS_DAY).remove(KEY_CACHED_SUNRISE).remove(KEY_CACHED_SUNSET)
+            .remove(KEY_CACHED_HOURLY).apply()
     }
 
     fun saveManualLocation(latitude: Double, longitude: Double, city: String) {
+        saveWeatherLocation(WeatherLocation(city, "", "", latitude, longitude))
+    }
+
+    fun saveWeatherLocation(location: WeatherLocation) {
         prefs.edit()
-            .putString(KEY_MANUAL_LAT, latitude.toString())
-            .putString(KEY_MANUAL_LON, longitude.toString())
-            .putString(KEY_MANUAL_CITY, city)
+            .putString(KEY_MANUAL_LAT, location.latitude.toString())
+            .putString(KEY_MANUAL_LON, location.longitude.toString())
+            .putString(KEY_MANUAL_CITY, location.label)
+            .putString(KEY_ACTIVE_WEATHER_LOCATION, location.id)
             .apply()
+
+        val locations = getSavedWeatherLocations().toMutableList()
+        val existingIndex = locations.indexOfFirst { it.id == location.id }
+        if (existingIndex >= 0) locations[existingIndex] = location else locations.add(0, location)
+        val retained = locations.take(5)
+        val json = org.json.JSONArray().apply {
+            retained.forEach { saved ->
+                put(org.json.JSONObject()
+                    .put("name", saved.name)
+                    .put("region", saved.region)
+                    .put("country", saved.country)
+                    .put("latitude", saved.latitude)
+                    .put("longitude", saved.longitude))
+            }
+        }
+        prefs.edit().putString(KEY_SAVED_WEATHER_LOCATIONS, json.toString()).apply()
     }
 
     fun clearManualLocation() {
@@ -260,10 +340,36 @@ class PreferencesManager(context: Context) {
     }
 
     fun getManualLocation(): Triple<Double, Double, String>? {
+        val activeId = prefs.getString(KEY_ACTIVE_WEATHER_LOCATION, null)
+        val activeLocation = getSavedWeatherLocations().firstOrNull { it.id == activeId }
+        if (activeLocation != null) return Triple(activeLocation.latitude, activeLocation.longitude, activeLocation.label)
         val latitude = prefs.getString(KEY_MANUAL_LAT, null)?.toDoubleOrNull() ?: return null
         val longitude = prefs.getString(KEY_MANUAL_LON, null)?.toDoubleOrNull() ?: return null
         val city = prefs.getString(KEY_MANUAL_CITY, null)?.takeIf { it.isNotBlank() } ?: return null
         return Triple(latitude, longitude, city)
+    }
+
+    fun getSavedWeatherLocations(): List<WeatherLocation> = runCatching {
+        val array = org.json.JSONArray(prefs.getString(KEY_SAVED_WEATHER_LOCATIONS, "[]"))
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            WeatherLocation(
+                name = item.optString("name"),
+                region = item.optString("region"),
+                country = item.optString("country"),
+                latitude = item.optDouble("latitude", Double.NaN),
+                longitude = item.optDouble("longitude", Double.NaN)
+            ).takeIf { it.latitude.isFinite() && it.longitude.isFinite() }
+        }
+    }.getOrDefault(emptyList())
+
+    fun setActiveWeatherLocation(location: WeatherLocation) {
+        prefs.edit()
+            .putString(KEY_ACTIVE_WEATHER_LOCATION, location.id)
+            .putString(KEY_MANUAL_LAT, location.latitude.toString())
+            .putString(KEY_MANUAL_LON, location.longitude.toString())
+            .putString(KEY_MANUAL_CITY, location.label)
+            .apply()
     }
 
     fun clearWeatherData() {
@@ -273,7 +379,9 @@ class PreferencesManager(context: Context) {
             .remove(KEY_CACHED_HUMIDITY).remove(KEY_CACHED_CODE)
             .remove(KEY_CACHED_LOCATION).remove(KEY_CACHED_CITY).remove(KEY_CACHED_LAT).remove(KEY_CACHED_LON)
             .remove(KEY_LAST_WEATHER_TIME).remove(KEY_MANUAL_LAT).remove(KEY_MANUAL_LON)
-            .remove(KEY_MANUAL_CITY).apply()
+            .remove(KEY_MANUAL_CITY).remove(KEY_SAVED_WEATHER_LOCATIONS)
+            .remove(KEY_ACTIVE_WEATHER_LOCATION).remove(KEY_CACHED_IS_DAY)
+            .remove(KEY_CACHED_SUNRISE).remove(KEY_CACHED_SUNSET).remove(KEY_CACHED_HOURLY).apply()
     }
 
     fun getLastWeatherUpdateTime(): Long = prefs.getLong(KEY_LAST_WEATHER_TIME, 0L)

@@ -9,8 +9,10 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.net.Uri
+import android.graphics.BitmapFactory
 import com.ambient.tv.screensaver.R
 import com.ambient.tv.screensaver.data.DisplayMode
 import com.ambient.tv.screensaver.data.ParticleMode
@@ -36,6 +38,7 @@ class AmbientDisplayView @JvmOverloads constructor(
 
     // Views
     private lateinit var contentContainer: View
+    private lateinit var photoSceneImage: ImageView
     private lateinit var auraView: AmbientAuraView
     private lateinit var particleView: WeatherParticleView
 
@@ -49,7 +52,7 @@ class AmbientDisplayView @JvmOverloads constructor(
     private lateinit var tvClockHours: TextView
     private lateinit var tvClockMinutes: TextView
     private lateinit var analogClockView: AmbientAnalogClockView
-    private lateinit var tvClockDotMatrix: TextView
+    private lateinit var tvClockDotMatrix: AmbientDotMatrixClockView
     private lateinit var tvAmPmDotMatrix: TextView
 
     private lateinit var tvDate: TextView
@@ -59,18 +62,25 @@ class AmbientDisplayView @JvmOverloads constructor(
     private lateinit var tvWeatherDetails: TextView
     private lateinit var tvWeatherStatus: TextView
     private lateinit var tvWeatherAttribution: TextView
+    private lateinit var tvSunriseSunset: TextView
+    private lateinit var hourlyForecastContainer: LinearLayout
     private lateinit var weatherDivider: View
     private var currentWeather: WeatherData? = null
     private var appliedAccentColor: Int = 0
     private var appliedDisplayMode: DisplayMode? = null
     private var appliedParticleMode: ParticleMode? = null
+    private var previewNightProfile: Boolean? = null
+    private var photoIndex = 0
+    private val photoRunnable = object : Runnable {
+        override fun run() { showNextPhoto(); handler.postDelayed(this, 30_000L) }
+    }
 
     private val tickerRunnable = object : Runnable {
         override fun run() {
             updateDisplay()
             val now = System.currentTimeMillis()
             // If dot matrix shows seconds, tick every second; else tick on minute boundaries
-            val interval = if (prefs.activeDisplayMode() == DisplayMode.DOT_MATRIX && prefs.isSecondsEnabled) {
+            val interval = if (activeDisplayMode() == DisplayMode.DOT_MATRIX && prefs.isSecondsEnabled) {
                 1000L - (now % 1000L)
             } else {
                 60_000L - (now % 60_000L)
@@ -94,6 +104,7 @@ class AmbientDisplayView @JvmOverloads constructor(
 
     private fun initViews() {
         contentContainer = findViewById(R.id.ambientContentContainer)
+        photoSceneImage = findViewById(R.id.photoSceneImage)
         auraView = findViewById(R.id.ambientAuraView)
         particleView = findViewById(R.id.weatherParticleView)
 
@@ -117,6 +128,8 @@ class AmbientDisplayView @JvmOverloads constructor(
         tvWeatherDetails = findViewById(R.id.tvWeatherDetails)
         tvWeatherStatus = findViewById(R.id.tvWeatherStatus)
         tvWeatherAttribution = findViewById(R.id.tvWeatherAttribution)
+        tvSunriseSunset = findViewById(R.id.tvSunriseSunset)
+        hourlyForecastContainer = findViewById(R.id.hourlyForecastContainer)
         weatherDivider = findViewById(R.id.weatherDivider)
 
         burnInProtector = BurnInProtector(contentContainer)
@@ -129,6 +142,7 @@ class AmbientDisplayView @JvmOverloads constructor(
         updateDisplay()
 
         particleView.start()
+        updatePhotoScene()
 
         handler.removeCallbacks(tickerRunnable)
         tickerRunnable.run()
@@ -146,11 +160,15 @@ class AmbientDisplayView @JvmOverloads constructor(
             tvWeatherAttribution.visibility = View.GONE
             tvWeatherSubtitle.visibility = View.GONE
             tvWeatherDetails.visibility = View.GONE
+            tvSunriseSunset.visibility = View.GONE
+            hourlyForecastContainer.visibility = View.GONE
         } else {
             setWeatherMetricsVisible(false)
             tvWeatherStatus.text = "Loading weather…"
             tvWeatherStatus.visibility = View.VISIBLE
             tvWeatherAttribution.visibility = View.GONE
+            tvSunriseSunset.visibility = View.GONE
+            hourlyForecastContainer.visibility = View.GONE
         }
 
         fetchWeather()
@@ -161,6 +179,7 @@ class AmbientDisplayView @JvmOverloads constructor(
     fun stopAmbient() {
         handler.removeCallbacks(tickerRunnable)
         handler.removeCallbacks(weatherRefreshRunnable)
+        handler.removeCallbacks(photoRunnable)
         burnInProtector?.stop()
         particleView.stop()
         coroutineScope.coroutineContext.cancelChildren()
@@ -177,7 +196,7 @@ class AmbientDisplayView @JvmOverloads constructor(
         // Apply colors
         tvAmPm.setTextColor(accentColor)
         tvClockMinutes.setTextColor(accentColor)
-        tvClockDotMatrix.setTextColor(accentColor)
+        tvClockDotMatrix.setDotColor(accentColor)
         analogClockView.setAccentColor(accentColor)
 
         // Aura & Particles
@@ -197,14 +216,16 @@ class AmbientDisplayView @JvmOverloads constructor(
         contentContainer.scaleY = contentScale
         val is12Hour = prefs.is12HourFormat
 
-        alpha = prefs.activeDimPercent(calendar) / 100f
+        val dimPercent = previewNightProfile?.let { if (it) prefs.nightProfileBrightness else 100 }
+            ?: prefs.activeDimPercent(calendar)
+        alpha = dimPercent / 100f
 
         // Date: "Saturday, Nov 14"
         val datePattern = if (prefs.isCompactDate) "EEE, MMM d" else "EEEE, MMM d"
         val dateFormat = SimpleDateFormat(datePattern, Locale.getDefault())
         tvDate.text = dateFormat.format(calendar.time)
 
-        when (prefs.activeDisplayMode(calendar)) {
+        when (activeDisplayMode(calendar)) {
             DisplayMode.HORIZONTAL -> {
                 val timePattern = if (is12Hour) "h:mm" else "HH:mm"
                 val timeFormat = SimpleDateFormat(timePattern, Locale.getDefault())
@@ -268,13 +289,13 @@ class AmbientDisplayView @JvmOverloads constructor(
         appliedAccentColor = accentColor
         tvAmPm.setTextColor(accentColor)
         tvClockMinutes.setTextColor(accentColor)
-        tvClockDotMatrix.setTextColor(accentColor)
+        tvClockDotMatrix.setDotColor(accentColor)
         analogClockView.setAccentColor(accentColor)
         auraView.setAuraColor(accentColor)
     }
 
     private fun applyScheduledProfile(calendar: Calendar = Calendar.getInstance()) {
-        val mode = prefs.activeDisplayMode(calendar)
+        val mode = activeDisplayMode(calendar)
         if (mode != appliedDisplayMode) {
             layoutHorizontal.visibility = if (mode == DisplayMode.HORIZONTAL) View.VISIBLE else View.GONE
             layoutStacked.visibility = if (mode == DisplayMode.STACKED) View.VISIBLE else View.GONE
@@ -283,7 +304,8 @@ class AmbientDisplayView @JvmOverloads constructor(
             appliedDisplayMode = mode
         }
 
-        val selectedParticleMode = prefs.activeParticleMode(calendar)
+        val selectedParticleMode = previewNightProfile?.let { if (it) prefs.nightParticleMode else prefs.particleMode }
+            ?: prefs.activeParticleMode(calendar)
         val modeToApply = if (!prefs.isWeatherEnabled && selectedParticleMode == ParticleMode.AUTO) {
             ParticleMode.OFF
         } else selectedParticleMode
@@ -291,6 +313,7 @@ class AmbientDisplayView @JvmOverloads constructor(
             particleView.setParticleMode(modeToApply)
             appliedParticleMode = modeToApply
         }
+        particleView.setNightProfile(particleNightOverride(calendar))
     }
 
     private fun displayWeather(weather: WeatherData) {
@@ -300,7 +323,8 @@ class AmbientDisplayView @JvmOverloads constructor(
         tvTemperature.text = weather.getFormattedTemp(isC)
         ivWeatherIcon.setImageResource(weather.getIconResId())
 
-        particleView.setWeather(weather.weatherCode)
+        particleView.setWeather(weather.weatherCode, weather.isDay)
+        particleView.setNightProfile(particleNightOverride())
 
         val subtitle = if (weather.location.isNotEmpty()) {
             "${weather.getConditionDescription()} • ${weather.location}"
@@ -323,9 +347,39 @@ class AmbientDisplayView @JvmOverloads constructor(
             val details = "${weather.getFormattedFeelsLike(isC)}   •   ${weather.getFormattedHighLow(isC)}   •   💧 ${weather.humidityPercent}%"
             tvWeatherDetails.text = details
             tvWeatherDetails.visibility = View.VISIBLE
+            tvSunriseSunset.text = listOfNotNull(
+                weather.sunrise?.let { "Sunrise $it" },
+                weather.sunset?.let { "Sunset $it" }
+            ).joinToString("   •   ")
+            tvSunriseSunset.visibility = if (tvSunriseSunset.text.isNotEmpty()) View.VISIBLE else View.GONE
+            showHourlyForecast(weather, isC)
         } else {
             tvWeatherDetails.visibility = View.GONE
+            tvSunriseSunset.visibility = View.GONE
+            hourlyForecastContainer.visibility = View.GONE
         }
+    }
+
+    private fun showHourlyForecast(weather: WeatherData, isCelsius: Boolean) {
+        hourlyForecastContainer.removeAllViews()
+        if (weather.hourlyForecast.isEmpty()) {
+            hourlyForecastContainer.visibility = View.GONE
+            return
+        }
+        weather.hourlyForecast.forEach { forecast ->
+            val label = TextView(context).apply {
+                gravity = android.view.Gravity.CENTER
+                text = "${forecast.time}\n${weather.getFormattedTemp(forecast.temperatureCelsius, isCelsius)}\n${forecast.precipitationProbability}% rain"
+                setTextColor(resources.getColor(R.color.text_secondary))
+                textSize = 12f
+                setPadding(4, 4, 4, 4)
+            }
+            hourlyForecastContainer.addView(
+                label,
+                LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            )
+        }
+        hourlyForecastContainer.visibility = View.VISIBLE
     }
 
     private fun updateWeatherStatus(weather: WeatherData) {
@@ -344,5 +398,62 @@ class AmbientDisplayView @JvmOverloads constructor(
         weatherDivider.visibility = visibility
         ivWeatherIcon.visibility = visibility
         tvTemperature.visibility = visibility
+    }
+
+    private fun activeDisplayMode(calendar: Calendar = Calendar.getInstance()): DisplayMode =
+        previewNightProfile?.let { if (it) prefs.nightDisplayMode else prefs.displayMode }
+            ?: prefs.activeDisplayMode(calendar)
+
+    private fun particleNightOverride(calendar: Calendar = Calendar.getInstance()): Boolean? =
+        previewNightProfile ?: if (prefs.scheduleEnabled) prefs.isNightProfileActive(calendar) else null
+
+    fun setPreviewProfileOverride(isNight: Boolean?) {
+        previewNightProfile = isNight
+    }
+
+    private fun updatePhotoScene() {
+        val uris = prefs.getPhotoUris()
+        if (!prefs.isPhotoSceneEnabled || uris.isEmpty()) {
+            handler.removeCallbacks(photoRunnable)
+            photoSceneImage.setImageDrawable(null)
+            photoSceneImage.visibility = View.GONE
+            return
+        }
+        photoSceneImage.visibility = View.VISIBLE
+        showNextPhoto()
+        handler.removeCallbacks(photoRunnable)
+        handler.postDelayed(photoRunnable, 30_000L)
+    }
+
+    private fun showNextPhoto() {
+        val uris = prefs.getPhotoUris()
+        if (!prefs.isPhotoSceneEnabled || uris.isEmpty()) {
+            photoSceneImage.visibility = View.GONE
+            return
+        }
+        val uri = Uri.parse(uris[photoIndex % uris.size])
+        photoIndex = (photoIndex + 1) % uris.size
+        coroutineScope.launch {
+            val bitmap = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    val target = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceAtLeast(1)
+                    var sample = 1
+                    while (bounds.outWidth / sample > target || bounds.outHeight / sample > target) sample *= 2
+                    val options = BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1) }
+                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                }.getOrNull()
+            }
+            if (bitmap != null && prefs.isPhotoSceneEnabled) {
+                photoSceneImage.animate().cancel()
+                photoSceneImage.alpha = 0f
+                photoSceneImage.setImageBitmap(bitmap)
+                photoSceneImage.visibility = View.VISIBLE
+                photoSceneImage.animate().alpha(0.28f).setDuration(1500L).start()
+            } else if (bitmap == null) {
+                photoSceneImage.visibility = View.GONE
+            }
+        }
     }
 }

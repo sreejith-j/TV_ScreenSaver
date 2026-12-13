@@ -9,6 +9,8 @@ import android.os.Looper
 import android.util.AttributeSet
 import android.view.View
 import com.ambient.tv.screensaver.data.ParticleMode
+import com.ambient.tv.screensaver.data.WeatherEffect
+import com.ambient.tv.screensaver.data.WeatherEffectResolver
 import java.util.Calendar
 import kotlin.math.sin
 import kotlin.random.Random
@@ -21,7 +23,8 @@ class WeatherParticleView @JvmOverloads constructor(
 
     private var currentMode = ParticleMode.AUTO
     private var weatherCode: Int = 0
-    private var isNight: Boolean = false
+    private var isDay: Boolean? = null
+    private var nightProfile: Boolean? = null
 
     private val maxParticles = 60
     private val particles = Array(maxParticles) { Particle() }
@@ -54,6 +57,8 @@ class WeatherParticleView @JvmOverloads constructor(
         RAIN,
         THUNDER,
         SNOW,
+        CLOUDS,
+        FOG,
         STARS,
         SUN_MOTES,
         NONE
@@ -82,10 +87,18 @@ class WeatherParticleView @JvmOverloads constructor(
         invalidate()
     }
 
-    fun setWeather(code: Int) {
+    fun setWeather(code: Int, isDay: Boolean? = null) {
         this.weatherCode = code
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        this.isNight = hour >= 19 || hour < 6
+        this.isDay = isDay
+        resolveActiveEffect()
+        initParticles()
+        syncAnimation()
+        invalidate()
+    }
+
+    fun setNightProfile(active: Boolean?) {
+        if (nightProfile == active) return
+        nightProfile = active
         resolveActiveEffect()
         initParticles()
         syncAnimation()
@@ -133,15 +146,21 @@ class WeatherParticleView @JvmOverloads constructor(
             ParticleMode.STARS -> ActiveEffect.STARS
             ParticleMode.SUN_MOTES -> ActiveEffect.SUN_MOTES
             ParticleMode.AUTO -> {
-                when (weatherCode) {
-                    95, 96, 99 -> ActiveEffect.THUNDER
-                    51, 53, 55, 61, 63, 65, 80, 81, 82 -> ActiveEffect.RAIN
-                    71, 73, 75, 77, 85, 86 -> ActiveEffect.SNOW
-                    0, 1, 2 -> if (isNight) ActiveEffect.STARS else ActiveEffect.SUN_MOTES
-                    else -> if (isNight) ActiveEffect.STARS else ActiveEffect.SUN_MOTES
-                }
+                when (WeatherEffectResolver.resolve(weatherCode)) {
+                    WeatherEffect.THUNDER -> ActiveEffect.THUNDER
+                    WeatherEffect.RAIN -> ActiveEffect.RAIN
+                    WeatherEffect.SNOW -> ActiveEffect.SNOW
+                    WeatherEffect.CLOUDS -> ActiveEffect.CLOUDS
+                    WeatherEffect.FOG -> ActiveEffect.FOG
+                    WeatherEffect.CLEAR -> if (isNightNow()) ActiveEffect.STARS else ActiveEffect.SUN_MOTES
+                    }
             }
         }
+    }
+
+    private fun isNightNow(): Boolean = nightProfile ?: isDay?.not() ?: run {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        hour >= 19 || hour < 6
     }
 
     private fun initParticles() {
@@ -167,6 +186,18 @@ class WeatherParticleView @JvmOverloads constructor(
                     p.vy = 1.2f + Random.nextFloat() * 2.2f
                     p.radius = 2.5f + Random.nextFloat() * 4.5f
                     p.maxAlpha = 0.25f + Random.nextFloat() * 0.40f
+                    p.alpha = p.maxAlpha
+                }
+                ActiveEffect.CLOUDS -> {
+                    p.vx = 0.25f + Random.nextFloat() * 0.4f
+                    p.radius = 24f + Random.nextFloat() * 46f
+                    p.maxAlpha = 0.018f + Random.nextFloat() * 0.025f
+                    p.alpha = p.maxAlpha
+                }
+                ActiveEffect.FOG -> {
+                    p.vx = 0.12f + Random.nextFloat() * 0.22f
+                    p.radius = 50f + Random.nextFloat() * 120f
+                    p.maxAlpha = 0.012f + Random.nextFloat() * 0.018f
                     p.alpha = p.maxAlpha
                 }
                 ActiveEffect.STARS -> {
@@ -220,6 +251,11 @@ class WeatherParticleView @JvmOverloads constructor(
                         p.x = Random.nextFloat() * w
                     }
                 }
+                ActiveEffect.CLOUDS, ActiveEffect.FOG -> {
+                    p.phase += p.phaseSpeed
+                    p.x += p.vx
+                    if (p.x - p.radius > w) p.x = -p.radius
+                }
                 ActiveEffect.STARS -> {
                     p.phase += p.phaseSpeed
                     // Subtle twinkling brightness oscillation
@@ -264,6 +300,19 @@ class WeatherParticleView @JvmOverloads constructor(
                     val alphaInt = (p.alpha * 255).toInt().coerceIn(0, 255)
                     particlePaint.color = Color.argb(alphaInt, 240, 245, 255)
                     canvas.drawCircle(p.x, p.y, p.radius, particlePaint)
+                }
+            }
+            ActiveEffect.CLOUDS -> {
+                for (p in particles.take(14)) {
+                    particlePaint.color = Color.argb((p.alpha * 255).toInt(), 220, 230, 245)
+                    canvas.drawCircle(p.x, p.y, p.radius, particlePaint)
+                    canvas.drawCircle(p.x + p.radius * 0.8f, p.y + p.radius * 0.15f, p.radius * 0.7f, particlePaint)
+                }
+            }
+            ActiveEffect.FOG -> {
+                for (p in particles.take(10)) {
+                    particlePaint.color = Color.argb((p.alpha * 255).toInt(), 210, 220, 230)
+                    canvas.drawRoundRect(p.x, p.y, p.x + p.radius * 2f, p.y + 16f, 8f, 8f, particlePaint)
                 }
             }
             ActiveEffect.STARS -> {

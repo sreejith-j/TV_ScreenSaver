@@ -8,6 +8,8 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.util.Locale
 
 class WeatherRepository(context: Context) {
     private val prefs = PreferencesManager(context)
@@ -43,7 +45,7 @@ class WeatherRepository(context: Context) {
                 return@withContext prefs.getCachedWeather()
             }
 
-            val weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=${coords.first}&longitude=${coords.second}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto"
+            val weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=${coords.first}&longitude=${coords.second}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,is_day&hourly=temperature_2m,precipitation_probability,weather_code&forecast_hours=12&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto"
             val response = executeGet(weatherUrl, 5000) ?: return@withContext prefs.getCachedWeather()
 
             val json = JSONObject(response)
@@ -52,9 +54,34 @@ class WeatherRepository(context: Context) {
             val feelsLike = current.optDouble("apparent_temperature", temp.toDouble()).toFloat()
             val humidity = current.optInt("relative_humidity_2m", 50)
             val code = current.getInt("weather_code")
+            val isDayValue = current.optInt("is_day", -1)
+            val isDay = if (isDayValue < 0) null else isDayValue == 1
+            val currentTime = current.optString("time", "")
+
+            val hourlyForecast = mutableListOf<HourlyForecast>()
+            val hourly = json.optJSONObject("hourly")
+            if (hourly != null) {
+                val times = hourly.optJSONArray("time")
+                val temperatures = hourly.optJSONArray("temperature_2m")
+                val probabilities = hourly.optJSONArray("precipitation_probability")
+                val codes = hourly.optJSONArray("weather_code")
+                if (times != null && temperatures != null && probabilities != null && codes != null) {
+                    val startIndex = (0 until times.length()).firstOrNull { times.optString(it) >= currentTime } ?: 0
+                    for (index in startIndex until minOf(startIndex + 4, times.length(), temperatures.length(), probabilities.length(), codes.length())) {
+                        hourlyForecast += HourlyForecast(
+                            time = times.optString(index).substringAfter('T').take(5),
+                            temperatureCelsius = temperatures.optDouble(index).toFloat(),
+                            precipitationProbability = probabilities.optInt(index),
+                            weatherCode = codes.optInt(index)
+                        )
+                    }
+                }
+            }
 
             var maxTemp = temp + 3f
             var minTemp = temp - 3f
+            var sunrise: String? = null
+            var sunset: String? = null
             if (json.has("daily")) {
                 val daily = json.getJSONObject("daily")
                 val maxArr = daily.optJSONArray("temperature_2m_max")
@@ -65,6 +92,8 @@ class WeatherRepository(context: Context) {
                 if (minArr != null && minArr.length() > 0) {
                     minTemp = minArr.getDouble(0).toFloat()
                 }
+                sunrise = daily.optJSONArray("sunrise")?.optString(0)?.substringAfter('T')?.take(5)
+                sunset = daily.optJSONArray("sunset")?.optString(0)?.substringAfter('T')?.take(5)
             }
 
             val weatherData = WeatherData(
@@ -75,13 +104,42 @@ class WeatherRepository(context: Context) {
                 humidityPercent = humidity,
                 weatherCode = code,
                 location = city,
-                updatedAtMillis = System.currentTimeMillis()
+                updatedAtMillis = System.currentTimeMillis(),
+                isDay = isDay,
+                sunrise = sunrise,
+                sunset = sunset,
+                hourlyForecast = hourlyForecast
             )
 
             prefs.saveWeather(weatherData)
             weatherData
         } catch (_: Exception) {
             prefs.getCachedWeather()
+        }
+    }
+
+    suspend fun searchLocations(query: String): List<WeatherLocation> = withContext(Dispatchers.IO) {
+        val normalizedQuery = query.trim()
+        if (normalizedQuery.length < 2) return@withContext emptyList()
+        try {
+            val encodedQuery = URLEncoder.encode(normalizedQuery, "UTF-8")
+            val language = Locale.getDefault().language.lowercase(Locale.ROOT)
+            val url = "https://geocoding-api.open-meteo.com/v1/search?name=$encodedQuery&count=8&language=$language&format=json"
+            val response = executeGet(url, 5000) ?: return@withContext emptyList()
+            val results = JSONObject(response).optJSONArray("results") ?: return@withContext emptyList()
+            (0 until results.length()).mapNotNull { index ->
+                val item = results.optJSONObject(index) ?: return@mapNotNull null
+                if (!item.has("latitude") || !item.has("longitude")) return@mapNotNull null
+                WeatherLocation(
+                    name = item.optString("name"),
+                    region = item.optString("admin1"),
+                    country = item.optString("country"),
+                    latitude = item.getDouble("latitude"),
+                    longitude = item.getDouble("longitude")
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

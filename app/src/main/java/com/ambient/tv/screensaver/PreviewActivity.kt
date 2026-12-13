@@ -15,7 +15,15 @@ class PreviewActivity : AppCompatActivity() {
         setContentView(R.layout.activity_preview)
 
         ambientView = findViewById(R.id.ambientDisplayView)
+        val profile = when (intent.getStringExtra(EXTRA_PROFILE)) {
+            "day" -> false
+            "night" -> true
+            else -> null
+        }
+        ambientView.setPreviewProfileOverride(profile)
     }
+
+    companion object { const val EXTRA_PROFILE = "preview_profile" }
 
     override fun onStart() {
         super.onStart()
