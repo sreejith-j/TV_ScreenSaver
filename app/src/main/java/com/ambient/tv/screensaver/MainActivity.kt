@@ -3,14 +3,25 @@ package com.ambient.tv.screensaver
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.ambient.tv.screensaver.data.AccentTheme
 import com.ambient.tv.screensaver.data.DisplayMode
 import com.ambient.tv.screensaver.data.ParticleMode
+import com.ambient.tv.screensaver.data.LocationMode
 import com.ambient.tv.screensaver.data.PreferencesManager
+import com.ambient.tv.screensaver.data.WeatherRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
@@ -27,6 +38,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardTimeFormat: View
     private lateinit var cardTempUnit: View
     private lateinit var cardBurnIn: View
+    private lateinit var cardWeatherLocation: View
+    private lateinit var cardDateSeconds: View
 
     private lateinit var tvDreamSettingsValue: TextView
     private lateinit var tvDisplayModeValue: TextView
@@ -38,6 +51,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvTimeFormatValue: TextView
     private lateinit var tvTempUnitValue: TextView
     private lateinit var tvBurnInValue: TextView
+    private lateinit var tvWeatherLocationValue: TextView
+    private lateinit var tvDateSecondsValue: TextView
+
+    private val activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val weatherRepository by lazy { WeatherRepository(applicationContext) }
 
     companion object {
         private const val DREAM_COMPONENT = "com.ambient.tv.screensaver/.AmbientDreamService"
@@ -79,6 +97,8 @@ class MainActivity : AppCompatActivity() {
         cardTimeFormat = findViewById(R.id.cardTimeFormat)
         cardTempUnit = findViewById(R.id.cardTempUnit)
         cardBurnIn = findViewById(R.id.cardBurnIn)
+        cardWeatherLocation = findViewById(R.id.cardWeatherLocation)
+        cardDateSeconds = findViewById(R.id.cardDateSeconds)
 
         tvDreamSettingsValue = findViewById(R.id.tvDreamSettingsValue)
         tvDisplayModeValue = findViewById(R.id.tvDisplayModeValue)
@@ -90,6 +110,8 @@ class MainActivity : AppCompatActivity() {
         tvTimeFormatValue = findViewById(R.id.tvTimeFormatValue)
         tvTempUnitValue = findViewById(R.id.tvTempUnitValue)
         tvBurnInValue = findViewById(R.id.tvBurnInValue)
+        tvWeatherLocationValue = findViewById(R.id.tvWeatherLocationValue)
+        tvDateSecondsValue = findViewById(R.id.tvDateSecondsValue)
     }
 
     private fun isCurrentlyDefaultDream(): Boolean {
@@ -143,9 +165,9 @@ class MainActivity : AppCompatActivity() {
 
         // Night Dimmer
         tvNightDimmerValue.text = if (prefs.isNightDimmerEnabled) {
-            "Auto-dim at night (10 PM – 7 AM)"
+            "Dim to ${prefs.nightDimPercent}% at night (10 PM – 7 AM)"
         } else {
-            "Always Full Brightness"
+            "Night dimming off"
         }
 
         // Time format
@@ -168,6 +190,157 @@ class MainActivity : AppCompatActivity() {
         } else {
             "Fixed center position"
         }
+
+        tvWeatherLocationValue.text = when {
+            !prefs.isWeatherEnabled -> "Off · no location or weather requests"
+            prefs.locationMode == LocationMode.MANUAL -> {
+                val location = prefs.getManualLocation()?.third ?: "Location not set"
+                "Manual: $location · ${weatherCacheSummary()}"
+            }
+            else -> "Automatic by network IP · ${weatherCacheSummary()}"
+        }
+        tvDateSecondsValue.text = "${if (prefs.isCompactDate) "Short date" else "Full weekday"} · Digital seconds ${if (prefs.isSecondsEnabled) "on" else "off"}"
+    }
+
+    private fun weatherCacheSummary(): String {
+        val updatedAt = prefs.getLastWeatherUpdateTime()
+        if (updatedAt == 0L) return "no cached weather"
+        val ageMinutes = ((System.currentTimeMillis() - updatedAt).coerceAtLeast(0L) / 60_000L)
+        return if (ageMinutes < 60) "updated ${ageMinutes}m ago" else "updated ${ageMinutes / 60}h ago"
+    }
+
+    private fun showWeatherSettings() {
+        val options = arrayOf(
+            "Enable / refresh automatic network location",
+            "Set a manual location",
+            "Refresh weather now",
+            "Turn weather off and clear saved weather/location"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Weather and location")
+            .setMessage("Weather is off by default. Automatic location sends your network IP to ipwho.is to estimate a city; the resulting coordinates are sent to Open-Meteo for weather. A manual location avoids the IP lookup.")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        prefs.clearManualLocation()
+                        prefs.clearCachedForecast()
+                        prefs.clearAutomaticCoordinates()
+                        prefs.locationMode = LocationMode.AUTO
+                        prefs.isWeatherEnabled = true
+                        refreshWeather()
+                    }
+                    1 -> showManualLocationDialog()
+                    2 -> {
+                        if (!prefs.isWeatherEnabled) {
+                            Toast.makeText(this, "Enable weather first", Toast.LENGTH_SHORT).show()
+                        } else refreshWeather()
+                    }
+                    3 -> AlertDialog.Builder(this)
+                        .setTitle("Turn weather off?")
+                        .setMessage("This removes cached weather, automatic coordinates, and any manual location from this app.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Turn off and clear") { _, _ ->
+                            prefs.isWeatherEnabled = false
+                            prefs.clearWeatherData()
+                            updateCardSummaries()
+                            Toast.makeText(this, "Weather data cleared", Toast.LENGTH_SHORT).show()
+                        }
+                        .show()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showManualLocationDialog() {
+        val cityInput = EditText(this).apply {
+            hint = "City label (for example, London)"
+            setSingleLine(true)
+        }
+        val latitudeInput = EditText(this).apply {
+            hint = "Latitude (-90 to 90)"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+        }
+        val longitudeInput = EditText(this).apply {
+            hint = "Longitude (-180 to 180)"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+        }
+        val existing = prefs.getManualLocation()
+        if (existing != null) {
+            cityInput.setText(existing.third)
+            latitudeInput.setText(existing.first.toString())
+            longitudeInput.setText(existing.second.toString())
+        }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(cityInput)
+            addView(latitudeInput)
+            addView(longitudeInput)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Manual weather location")
+            .setMessage("Enter coordinates for the forecast. These are stored on this device and sent to Open-Meteo.")
+            .setView(fields)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save and enable", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val city = cityInput.text.toString().trim()
+                val latitude = latitudeInput.text.toString().toDoubleOrNull()
+                val longitude = longitudeInput.text.toString().toDoubleOrNull()
+                if (city.isEmpty() || latitude == null || longitude == null || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) {
+                    Toast.makeText(this, "Enter a label and valid coordinates", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                prefs.clearWeatherData()
+                prefs.saveManualLocation(latitude, longitude, city)
+                prefs.locationMode = LocationMode.MANUAL
+                prefs.isWeatherEnabled = true
+                dialog.dismiss()
+                refreshWeather()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun refreshWeather() {
+        activityScope.launch {
+            val previousUpdate = prefs.getLastWeatherUpdateTime()
+            val weather = weatherRepository.getWeather(forceRefresh = true)
+            updateCardSummaries()
+            Toast.makeText(
+                this@MainActivity,
+                when {
+                    weather == null -> "Weather unavailable; check the network and location"
+                    prefs.getLastWeatherUpdateTime() > previousUpdate -> "Weather updated"
+                    else -> "Showing cached weather; update failed"
+                },
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun showClockOptions() {
+        val options = arrayOf(
+            "Toggle compact date",
+            "Toggle seconds in digital clock"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Date and seconds")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> prefs.isCompactDate = !prefs.isCompactDate
+                    1 -> prefs.isSecondsEnabled = !prefs.isSecondsEnabled
+                }
+                updateCardSummaries()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun setupListeners() {
@@ -178,13 +351,16 @@ class MainActivity : AppCompatActivity() {
 
         cardDreamSettings.setOnClickListener {
             try {
-                Settings.Secure.putString(contentResolver, "screensaver_components", DREAM_COMPONENT)
-                Settings.Secure.putInt(contentResolver, "screensaver_enabled", 1)
-                Toast.makeText(this, "Ambient TV is active as your TV screensaver!", Toast.LENGTH_LONG).show()
+                val selected = Settings.Secure.putString(contentResolver, "screensaver_components", DREAM_COMPONENT)
+                val enabled = Settings.Secure.putInt(contentResolver, "screensaver_enabled", 1)
+                if (selected && enabled) {
+                    Toast.makeText(this, "Ambient TV is active as your TV screensaver!", Toast.LENGTH_LONG).show()
+                } else {
+                    openDreamSettingsOrExplain()
+                }
                 updateCardSummaries()
             } catch (e: SecurityException) {
-                // If permission not yet granted
-                Toast.makeText(this, "Permission required: Grant WRITE_SECURE_SETTINGS via ADB", Toast.LENGTH_LONG).show()
+                openDreamSettingsOrExplain()
             } catch (e: Exception) {
                 Toast.makeText(this, "Could not set screensaver: ${e.message}", Toast.LENGTH_SHORT).show()
             }
@@ -216,7 +392,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         cardNightDimmer.setOnClickListener {
-            prefs.isNightDimmerEnabled = !prefs.isNightDimmerEnabled
+            prefs.cycleNightDimPercent()
             updateCardSummaries()
         }
 
@@ -234,5 +410,26 @@ class MainActivity : AppCompatActivity() {
             prefs.isBurnInProtectionEnabled = !prefs.isBurnInProtectionEnabled
             updateCardSummaries()
         }
+
+        cardWeatherLocation.setOnClickListener { showWeatherSettings() }
+        cardDateSeconds.setOnClickListener { showClockOptions() }
+    }
+
+    private fun openDreamSettingsOrExplain() {
+        val intent = Intent(Settings.ACTION_DREAM_SETTINGS)
+        if (intent.resolveActivity(packageManager) != null) {
+            startActivity(intent)
+        } else {
+            Toast.makeText(
+                this,
+                "This TV does not expose screensaver settings here. Follow the ADB setup instructions in the project README.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    override fun onDestroy() {
+        activityScope.cancel()
+        super.onDestroy()
     }
 }

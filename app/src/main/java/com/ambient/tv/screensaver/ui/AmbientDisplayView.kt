@@ -1,6 +1,7 @@
 package com.ambient.tv.screensaver.ui
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
@@ -9,8 +10,10 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import android.net.Uri
 import com.ambient.tv.screensaver.R
 import com.ambient.tv.screensaver.data.DisplayMode
+import com.ambient.tv.screensaver.data.ParticleMode
 import com.ambient.tv.screensaver.data.PreferencesManager
 import com.ambient.tv.screensaver.data.WeatherData
 import com.ambient.tv.screensaver.data.WeatherRepository
@@ -54,18 +57,31 @@ class AmbientDisplayView @JvmOverloads constructor(
     private lateinit var tvTemperature: TextView
     private lateinit var tvWeatherSubtitle: TextView
     private lateinit var tvWeatherDetails: TextView
+    private lateinit var tvWeatherStatus: TextView
+    private lateinit var tvWeatherAttribution: TextView
+    private lateinit var weatherDivider: View
+    private var currentWeather: WeatherData? = null
+    private var appliedAccentColor: Int = 0
 
     private val tickerRunnable = object : Runnable {
         override fun run() {
             updateDisplay()
             val now = System.currentTimeMillis()
             // If dot matrix shows seconds, tick every second; else tick on minute boundaries
-            val interval = if (prefs.displayMode == DisplayMode.DOT_MATRIX) {
+            val interval = if (prefs.displayMode == DisplayMode.DOT_MATRIX && prefs.isSecondsEnabled) {
                 1000L - (now % 1000L)
             } else {
                 60_000L - (now % 60_000L)
             }
             handler.postDelayed(this, interval)
+        }
+    }
+
+    private val weatherRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (!prefs.isWeatherEnabled) return
+            fetchWeather()
+            handler.postDelayed(this, 30 * 60 * 1000L)
         }
     }
 
@@ -97,11 +113,16 @@ class AmbientDisplayView @JvmOverloads constructor(
         tvTemperature = findViewById(R.id.tvTemperature)
         tvWeatherSubtitle = findViewById(R.id.tvWeatherSubtitle)
         tvWeatherDetails = findViewById(R.id.tvWeatherDetails)
+        tvWeatherStatus = findViewById(R.id.tvWeatherStatus)
+        tvWeatherAttribution = findViewById(R.id.tvWeatherAttribution)
+        weatherDivider = findViewById(R.id.weatherDivider)
 
         burnInProtector = BurnInProtector(contentContainer)
     }
 
     fun startAmbient() {
+        val cached = if (prefs.isWeatherEnabled) prefs.getCachedWeather() else null
+        currentWeather = null
         applyThemeAndMode()
         updateDisplay()
 
@@ -114,16 +135,30 @@ class AmbientDisplayView @JvmOverloads constructor(
             burnInProtector?.start()
         }
 
-        val cached = prefs.getCachedWeather()
         if (cached != null) {
             displayWeather(cached)
+        } else if (!prefs.isWeatherEnabled) {
+            setWeatherMetricsVisible(false)
+            tvWeatherStatus.text = "Weather is off"
+            tvWeatherStatus.visibility = View.VISIBLE
+            tvWeatherAttribution.visibility = View.GONE
+            tvWeatherSubtitle.visibility = View.GONE
+            tvWeatherDetails.visibility = View.GONE
+        } else {
+            setWeatherMetricsVisible(false)
+            tvWeatherStatus.text = "Loading weather…"
+            tvWeatherStatus.visibility = View.VISIBLE
+            tvWeatherAttribution.visibility = View.GONE
         }
 
         fetchWeather()
+        handler.removeCallbacks(weatherRefreshRunnable)
+        if (prefs.isWeatherEnabled) handler.postDelayed(weatherRefreshRunnable, 30 * 60 * 1000L)
     }
 
     fun stopAmbient() {
         handler.removeCallbacks(tickerRunnable)
+        handler.removeCallbacks(weatherRefreshRunnable)
         burnInProtector?.stop()
         particleView.stop()
         coroutineScope.coroutineContext.cancelChildren()
@@ -146,7 +181,12 @@ class AmbientDisplayView @JvmOverloads constructor(
         // Aura & Particles
         auraView.setAuraColor(accentColor)
         auraView.setAuraEnabled(prefs.isAuraEnabled)
-        particleView.setParticleMode(prefs.particleMode)
+        val particleMode = prefs.particleMode
+        particleView.setParticleMode(
+            if (!prefs.isWeatherEnabled && particleMode == ParticleMode.AUTO) {
+                ParticleMode.OFF
+            } else particleMode
+        )
 
         // Display Mode Visibility
         layoutHorizontal.visibility = if (prefs.displayMode == DisplayMode.HORIZONTAL) View.VISIBLE else View.GONE
@@ -156,6 +196,8 @@ class AmbientDisplayView @JvmOverloads constructor(
     }
 
     private fun updateDisplay() {
+        updateAccentTheme()
+        currentWeather?.let { updateWeatherStatus(it) }
         val calendar = Calendar.getInstance()
         val is12Hour = prefs.is12HourFormat
 
@@ -163,13 +205,14 @@ class AmbientDisplayView @JvmOverloads constructor(
         if (prefs.isNightDimmerEnabled) {
             val hourOfDay = calendar.get(Calendar.HOUR_OF_DAY)
             val isNight = hourOfDay >= 22 || hourOfDay < 7
-            contentContainer.alpha = if (isNight) 0.42f else 1.0f
+            alpha = if (isNight) prefs.nightDimPercent / 100f else 1.0f
         } else {
-            contentContainer.alpha = 1.0f
+            alpha = 1.0f
         }
 
         // Date: "Saturday, Nov 14"
-        val dateFormat = SimpleDateFormat("EEEE, MMM d", Locale.getDefault())
+        val datePattern = if (prefs.isCompactDate) "EEE, MMM d" else "EEEE, MMM d"
+        val dateFormat = SimpleDateFormat(datePattern, Locale.getDefault())
         tvDate.text = dateFormat.format(calendar.time)
 
         when (prefs.displayMode) {
@@ -202,7 +245,8 @@ class AmbientDisplayView @JvmOverloads constructor(
                 analogClockView.updateTime()
             }
             DisplayMode.DOT_MATRIX -> {
-                val dotPattern = if (is12Hour) "hh:mm:ss" else "HH:mm:ss"
+                val seconds = if (prefs.isSecondsEnabled) ":ss" else ""
+                val dotPattern = (if (is12Hour) "hh:mm" else "HH:mm") + seconds
                 val dotFormat = SimpleDateFormat(dotPattern, Locale.getDefault())
                 tvClockDotMatrix.text = dotFormat.format(calendar.time)
 
@@ -222,11 +266,27 @@ class AmbientDisplayView @JvmOverloads constructor(
             val weather = weatherRepo.getWeather(forceRefresh = false)
             if (weather != null) {
                 displayWeather(weather)
+            } else if (prefs.isWeatherEnabled) {
+                tvWeatherStatus.text = "Weather unavailable · check network or location"
+                tvWeatherStatus.visibility = View.VISIBLE
             }
         }
     }
 
+    private fun updateAccentTheme() {
+        val accentColor = prefs.accentTheme.getColor()
+        if (accentColor == appliedAccentColor) return
+        appliedAccentColor = accentColor
+        tvAmPm.setTextColor(accentColor)
+        tvClockMinutes.setTextColor(accentColor)
+        tvClockDotMatrix.setTextColor(accentColor)
+        analogClockView.setAccentColor(accentColor)
+        auraView.setAuraColor(accentColor)
+    }
+
     private fun displayWeather(weather: WeatherData) {
+        currentWeather = weather
+        setWeatherMetricsVisible(true)
         val isC = prefs.isCelsius
         tvTemperature.text = weather.getFormattedTemp(isC)
         ivWeatherIcon.setImageResource(weather.getIconResId())
@@ -240,7 +300,16 @@ class AmbientDisplayView @JvmOverloads constructor(
         }
         tvWeatherSubtitle.text = subtitle
         tvWeatherSubtitle.visibility = View.VISIBLE
-
+        tvWeatherAttribution.visibility = View.VISIBLE
+        tvWeatherAttribution.setOnClickListener {
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/en/license"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
+        updateWeatherStatus(weather)
         if (prefs.isDetailedWeather) {
             val details = "${weather.getFormattedFeelsLike(isC)}   •   ${weather.getFormattedHighLow(isC)}   •   💧 ${weather.humidityPercent}%"
             tvWeatherDetails.text = details
@@ -248,5 +317,23 @@ class AmbientDisplayView @JvmOverloads constructor(
         } else {
             tvWeatherDetails.visibility = View.GONE
         }
+    }
+
+    private fun updateWeatherStatus(weather: WeatherData) {
+        val ageMinutes = ((System.currentTimeMillis() - weather.updatedAtMillis).coerceAtLeast(0L) / 60_000L)
+        tvWeatherStatus.text = when {
+            weather.updatedAtMillis == 0L -> "Weather update time unknown"
+            ageMinutes < 2 -> "Updated just now"
+            ageMinutes < 60 -> "Updated ${ageMinutes}m ago${if (ageMinutes >= 30) " · may be stale" else ""}"
+            else -> "Updated ${ageMinutes / 60}h ago · may be stale"
+        }
+        tvWeatherStatus.visibility = View.VISIBLE
+    }
+
+    private fun setWeatherMetricsVisible(visible: Boolean) {
+        val visibility = if (visible) View.VISIBLE else View.GONE
+        weatherDivider.visibility = visibility
+        ivWeatherIcon.visibility = visibility
+        tvTemperature.visibility = visibility
     }
 }

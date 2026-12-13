@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Handler
+import android.os.Looper
 import android.util.AttributeSet
 import android.view.View
 import com.ambient.tv.screensaver.data.ParticleMode
@@ -24,6 +26,8 @@ class WeatherParticleView @JvmOverloads constructor(
     private val maxParticles = 60
     private val particles = Array(maxParticles) { Particle() }
     private var isRunning = false
+    private val frameHandler = Handler(Looper.getMainLooper())
+    private val frameIntervalMs = 33L
 
     private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -37,12 +41,12 @@ class WeatherParticleView @JvmOverloads constructor(
     // Flash for distant lightning during thunderstorms
     private var lightningAlpha = 0f
 
-    private val frameCallback = object : android.view.Choreographer.FrameCallback {
-        override fun doFrame(frameTimeNanos: Long) {
-            if (!isRunning) return
+    private val frameRunnable = object : Runnable {
+        override fun run() {
+            if (!isRunning || activeEffect == ActiveEffect.NONE) return
             updateParticles()
             invalidate()
-            android.view.Choreographer.getInstance().postFrameCallback(this)
+            frameHandler.postDelayed(this, frameIntervalMs)
         }
     }
 
@@ -74,6 +78,7 @@ class WeatherParticleView @JvmOverloads constructor(
         this.currentMode = mode
         resolveActiveEffect()
         initParticles()
+        syncAnimation()
         invalidate()
     }
 
@@ -83,18 +88,19 @@ class WeatherParticleView @JvmOverloads constructor(
         this.isNight = hour >= 19 || hour < 6
         resolveActiveEffect()
         initParticles()
+        syncAnimation()
         invalidate()
     }
 
     fun start() {
         if (isRunning) return
         isRunning = true
-        android.view.Choreographer.getInstance().postFrameCallback(frameCallback)
+        syncAnimation()
     }
 
     fun stop() {
         isRunning = false
-        android.view.Choreographer.getInstance().removeFrameCallback(frameCallback)
+        frameHandler.removeCallbacks(frameRunnable)
     }
 
     override fun onAttachedToWindow() {
@@ -110,6 +116,13 @@ class WeatherParticleView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         initParticles()
+    }
+
+    private fun syncAnimation() {
+        frameHandler.removeCallbacks(frameRunnable)
+        if (isRunning && activeEffect != ActiveEffect.NONE) {
+            frameHandler.post(frameRunnable)
+        }
     }
 
     private fun resolveActiveEffect() {

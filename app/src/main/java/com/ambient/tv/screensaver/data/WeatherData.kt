@@ -9,7 +9,8 @@ data class WeatherData(
     val tempMinCelsius: Float,
     val humidityPercent: Int,
     val weatherCode: Int,
-    val location: String
+    val location: String,
+    val updatedAtMillis: Long = 0L
 ) {
     fun getFormattedTemp(isCelsius: Boolean): String {
         return formatTemp(temperatureCelsius, isCelsius)

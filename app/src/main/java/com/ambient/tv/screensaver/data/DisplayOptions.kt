@@ -80,3 +80,12 @@ enum class ParticleMode(
         }
     }
 }
+
+enum class LocationMode(val id: String) {
+    AUTO("auto"),
+    MANUAL("manual");
+
+    companion object {
+        fun fromId(id: String): LocationMode = entries.find { it.id == id } ?: AUTO
+    }
+}

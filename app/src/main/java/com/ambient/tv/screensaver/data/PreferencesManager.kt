@@ -17,6 +17,9 @@ class PreferencesManager(context: Context) {
         const val KEY_PARTICLE_MODE = "key_particle_mode"
         const val KEY_DETAILED_WEATHER = "key_detailed_weather"
         const val KEY_NIGHT_DIMMER = "key_night_dimmer"
+        const val KEY_NIGHT_DIM_PERCENT = "key_night_dim_percent"
+        const val KEY_COMPACT_DATE = "key_compact_date"
+        const val KEY_SHOW_SECONDS = "key_show_seconds"
 
         // Weather Cache Keys
         const val KEY_CACHED_TEMP = "key_cached_temp"
@@ -26,9 +29,15 @@ class PreferencesManager(context: Context) {
         const val KEY_CACHED_HUMIDITY = "key_cached_humidity"
         const val KEY_CACHED_CODE = "key_cached_code"
         const val KEY_CACHED_LOCATION = "key_cached_location"
+        const val KEY_CACHED_CITY = "key_cached_city"
         const val KEY_CACHED_LAT = "key_cached_lat"
         const val KEY_CACHED_LON = "key_cached_lon"
         const val KEY_LAST_WEATHER_TIME = "key_last_weather_time"
+        const val KEY_WEATHER_ENABLED = "key_weather_enabled"
+        const val KEY_LOCATION_MODE = "key_location_mode"
+        const val KEY_MANUAL_LAT = "key_manual_lat"
+        const val KEY_MANUAL_LON = "key_manual_lon"
+        const val KEY_MANUAL_CITY = "key_manual_city"
     }
 
     var displayMode: DisplayMode
@@ -64,19 +73,52 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_DETAILED_WEATHER, value).apply()
 
     var isNightDimmerEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NIGHT_DIMMER, true)
-        set(value) = prefs.edit().putBoolean(KEY_NIGHT_DIMMER, value).apply()
+        get() = nightDimPercent > 0
+        set(value) { nightDimPercent = if (value) 42 else 0 }
+
+    var nightDimPercent: Int
+        get() = prefs.getInt(KEY_NIGHT_DIM_PERCENT, if (prefs.getBoolean(KEY_NIGHT_DIMMER, true)) 42 else 0)
+        set(value) {
+            prefs.edit().putInt(KEY_NIGHT_DIM_PERCENT, value.coerceIn(0, 100)).putBoolean(KEY_NIGHT_DIMMER, value > 0).apply()
+        }
+
+    fun cycleNightDimPercent() {
+        nightDimPercent = when (nightDimPercent) {
+            42 -> 30
+            30 -> 55
+            55 -> 0
+            else -> 42
+        }
+    }
+
+    var isCompactDate: Boolean
+        get() = prefs.getBoolean(KEY_COMPACT_DATE, false)
+        set(value) = prefs.edit().putBoolean(KEY_COMPACT_DATE, value).apply()
+
+    var isSecondsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_SECONDS, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_SECONDS, value).apply()
+
+    var isWeatherEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WEATHER_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_WEATHER_ENABLED, value).apply()
+
+    var locationMode: LocationMode
+        get() = LocationMode.fromId(prefs.getString(KEY_LOCATION_MODE, LocationMode.AUTO.id) ?: LocationMode.AUTO.id)
+        set(value) = prefs.edit().putString(KEY_LOCATION_MODE, value.id).apply()
 
     fun getCachedWeather(): WeatherData? {
         val temp = prefs.getFloat(KEY_CACHED_TEMP, -999f)
         if (temp == -999f) return null
+        val updatedAt = prefs.getLong(KEY_LAST_WEATHER_TIME, 0L)
+        if (updatedAt == 0L || System.currentTimeMillis() - updatedAt > 12 * 60 * 60 * 1000L) return null
         val feels = prefs.getFloat(KEY_CACHED_FEELS_LIKE, temp)
         val max = prefs.getFloat(KEY_CACHED_TEMP_MAX, temp + 4f)
         val min = prefs.getFloat(KEY_CACHED_TEMP_MIN, temp - 4f)
         val humidity = prefs.getInt(KEY_CACHED_HUMIDITY, 50)
         val code = prefs.getInt(KEY_CACHED_CODE, 0)
         val loc = prefs.getString(KEY_CACHED_LOCATION, "") ?: ""
-        return WeatherData(temp, feels, max, min, humidity, code, loc)
+        return WeatherData(temp, feels, max, min, humidity, code, loc, updatedAt)
     }
 
     fun saveWeather(data: WeatherData) {
@@ -102,13 +144,56 @@ class PreferencesManager(context: Context) {
         prefs.edit()
             .putString(KEY_CACHED_LAT, lat.toString())
             .putString(KEY_CACHED_LON, lon.toString())
-            .putString(KEY_CACHED_LOCATION, city)
+            .putString(KEY_CACHED_CITY, city)
             .apply()
     }
 
     fun getCachedCity(): String {
-        return prefs.getString(KEY_CACHED_LOCATION, "") ?: ""
+        return prefs.getString(KEY_CACHED_CITY, "") ?: ""
     }
+
+    fun clearAutomaticCoordinates() {
+        prefs.edit().remove(KEY_CACHED_LAT).remove(KEY_CACHED_LON).remove(KEY_CACHED_CITY).apply()
+    }
+
+    fun clearCachedForecast() {
+        prefs.edit()
+            .remove(KEY_CACHED_TEMP).remove(KEY_CACHED_FEELS_LIKE)
+            .remove(KEY_CACHED_TEMP_MAX).remove(KEY_CACHED_TEMP_MIN)
+            .remove(KEY_CACHED_HUMIDITY).remove(KEY_CACHED_CODE)
+            .remove(KEY_CACHED_LOCATION).remove(KEY_LAST_WEATHER_TIME).apply()
+    }
+
+    fun saveManualLocation(latitude: Double, longitude: Double, city: String) {
+        prefs.edit()
+            .putString(KEY_MANUAL_LAT, latitude.toString())
+            .putString(KEY_MANUAL_LON, longitude.toString())
+            .putString(KEY_MANUAL_CITY, city)
+            .apply()
+    }
+
+    fun clearManualLocation() {
+        prefs.edit().remove(KEY_MANUAL_LAT).remove(KEY_MANUAL_LON).remove(KEY_MANUAL_CITY).apply()
+    }
+
+    fun getManualLocation(): Triple<Double, Double, String>? {
+        val latitude = prefs.getString(KEY_MANUAL_LAT, null)?.toDoubleOrNull() ?: return null
+        val longitude = prefs.getString(KEY_MANUAL_LON, null)?.toDoubleOrNull() ?: return null
+        val city = prefs.getString(KEY_MANUAL_CITY, null)?.takeIf { it.isNotBlank() } ?: return null
+        return Triple(latitude, longitude, city)
+    }
+
+    fun clearWeatherData() {
+        prefs.edit()
+            .remove(KEY_CACHED_TEMP).remove(KEY_CACHED_FEELS_LIKE)
+            .remove(KEY_CACHED_TEMP_MAX).remove(KEY_CACHED_TEMP_MIN)
+            .remove(KEY_CACHED_HUMIDITY).remove(KEY_CACHED_CODE)
+            .remove(KEY_CACHED_LOCATION).remove(KEY_CACHED_CITY).remove(KEY_CACHED_LAT).remove(KEY_CACHED_LON)
+            .remove(KEY_LAST_WEATHER_TIME).remove(KEY_MANUAL_LAT).remove(KEY_MANUAL_LON)
+            .remove(KEY_MANUAL_CITY).apply()
+    }
+
+    fun getLastWeatherUpdateTime(): Long = prefs.getLong(KEY_LAST_WEATHER_TIME, 0L)
 
     fun shouldRefreshWeather(): Boolean {
         val last = prefs.getLong(KEY_LAST_WEATHER_TIME, 0L)

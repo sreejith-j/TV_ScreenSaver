@@ -13,21 +13,29 @@ class WeatherRepository(context: Context) {
     private val prefs = PreferencesManager(context)
 
     suspend fun getWeather(forceRefresh: Boolean = false): WeatherData? = withContext(Dispatchers.IO) {
+        if (!prefs.isWeatherEnabled) return@withContext null
         if (!forceRefresh && !prefs.shouldRefreshWeather()) {
             val cached = prefs.getCachedWeather()
             if (cached != null) return@withContext cached
         }
 
         try {
-            var coords = prefs.getCachedCoordinates()
-            var city = prefs.getCachedCity()
-
-            if (coords == null || city.isEmpty()) {
-                val geo = fetchCoordinatesFromIp()
-                if (geo != null) {
-                    coords = Pair(geo.first, geo.second)
-                    city = geo.third
-                    prefs.saveCoordinates(coords.first, coords.second, city)
+            var coords: Pair<Double, Double>?
+            var city: String
+            if (prefs.locationMode == LocationMode.MANUAL) {
+                val manual = prefs.getManualLocation() ?: return@withContext prefs.getCachedWeather()
+                coords = Pair(manual.first, manual.second)
+                city = manual.third
+            } else {
+                coords = prefs.getCachedCoordinates()
+                city = prefs.getCachedCity()
+                if (coords == null || city.isEmpty()) {
+                    val geo = fetchCoordinatesFromIp()
+                    if (geo != null) {
+                        coords = Pair(geo.first, geo.second)
+                        city = geo.third
+                        prefs.saveCoordinates(coords.first, coords.second, city)
+                    }
                 }
             }
 
@@ -66,13 +74,13 @@ class WeatherRepository(context: Context) {
                 tempMinCelsius = minTemp,
                 humidityPercent = humidity,
                 weatherCode = code,
-                location = city
+                location = city,
+                updatedAtMillis = System.currentTimeMillis()
             )
 
             prefs.saveWeather(weatherData)
             weatherData
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (_: Exception) {
             prefs.getCachedWeather()
         }
     }
@@ -90,14 +98,8 @@ class WeatherRepository(context: Context) {
                 }
             }
 
-            val fallbackStr = executeGet("http://ip-api.com/json/", 4000) ?: return null
-            val fallbackJson = JSONObject(fallbackStr)
-            val lat = fallbackJson.getDouble("lat")
-            val lon = fallbackJson.getDouble("lon")
-            val city = fallbackJson.optString("city", "Local")
-            Triple(lat, lon, city)
-        } catch (e: Exception) {
-            e.printStackTrace()
+            null
+        } catch (_: Exception) {
             null
         }
     }
@@ -113,14 +115,7 @@ class WeatherRepository(context: Context) {
             conn.setRequestProperty("User-Agent", "AmbientTV/1.0")
 
             if (conn.responseCode == HttpURLConnection.HTTP_OK) {
-                val reader = BufferedReader(InputStreamReader(conn.inputStream))
-                val sb = java.lang.StringBuilder()
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    sb.append(line)
-                }
-                reader.close()
-                sb.toString()
+                BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
             } else {
                 null
             }
