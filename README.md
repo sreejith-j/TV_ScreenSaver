@@ -15,6 +15,7 @@ Ambient TV is an Android TV / Google TV screensaver that displays a clock, date,
 - Optional system-level screen dimming; device behavior varies, while in-app profile brightness remains available.
 - Adjustable night dimming, aura toggle, temperature/time formats, date style, digital seconds, and slow content shifting for burn-in mitigation.
 - Live preview pinned above the settings, with a prominent one-step default-screensaver action.
+- Choice dialogs show a visible focused row and support Up/Down plus OK/Enter on a TV remote.
 - Remote-friendly weather controls with explicit on/off, saved-city selection, and manual coordinates when city search is unavailable.
 - TV-compatible photo picking with Android Photo Picker, document picker, and content-picker fallbacks.
 - A setup checker that reports service registration, screensaver selection, enabled state, and whether direct secure-setting access is available.

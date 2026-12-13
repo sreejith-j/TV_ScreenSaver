@@ -10,14 +10,17 @@ import android.provider.Settings
 import android.text.InputType
 import android.text.format.DateFormat
 import android.view.View
+import android.view.KeyEvent
 import android.app.TimePickerDialog
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import android.content.pm.PackageManager
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.ambient.tv.screensaver.data.AccentTheme
 import com.ambient.tv.screensaver.data.DisplayMode
 import com.ambient.tv.screensaver.data.ParticleMode
@@ -291,11 +294,11 @@ class MainActivity : AppCompatActivity() {
             "Use automatic network location",
             "Enter location coordinates",
             "Refresh weather now",
-            "Turn weather off and clear saved weather/location"
+            "Turn weather off and clear saved weather/location",
+            "Weather privacy and network use"
         )
-        AlertDialog.Builder(this)
+        showTvChoiceDialog(AlertDialog.Builder(this)
             .setTitle("Weather and location")
-            .setMessage("Choose a city or turn weather on. City search uses Open-Meteo Geocoding; coordinates are sent to Open-Meteo for weather. Automatic location also sends your network IP to ipwho.is to estimate a city.")
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> {
@@ -336,9 +339,18 @@ class MainActivity : AppCompatActivity() {
                             Toast.makeText(this, "Weather data cleared", Toast.LENGTH_SHORT).show()
                         }
                         .show()
+                    7 -> showWeatherPrivacy()
                 }
             }
             .setNegativeButton("Close", null)
+        )
+    }
+
+    private fun showWeatherPrivacy() {
+        AlertDialog.Builder(this)
+            .setTitle("Weather privacy")
+            .setMessage("City search sends the entered name to Open-Meteo Geocoding. Weather coordinates go to Open-Meteo. Automatic location also sends your network IP to ipwho.is to estimate a city. Weather stays off until you enable it.")
+            .setPositiveButton("Close", null)
             .show()
     }
 
@@ -429,7 +441,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showWeatherLocationResults(locations: List<WeatherLocation>) {
-        AlertDialog.Builder(this)
+        showTvChoiceDialog(AlertDialog.Builder(this)
             .setTitle("Choose location")
             .setItems(locations.map { it.label }.toTypedArray()) { _, index ->
                 prefs.clearCachedForecast()
@@ -440,7 +452,7 @@ class MainActivity : AppCompatActivity() {
                 refreshWeather()
             }
             .setNegativeButton("Cancel", null)
-            .show()
+        )
     }
 
     private fun showSavedWeatherLocations() {
@@ -449,7 +461,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "No saved cities yet", Toast.LENGTH_SHORT).show()
             return
         }
-        AlertDialog.Builder(this)
+        showTvChoiceDialog(AlertDialog.Builder(this)
             .setTitle("Saved cities")
             .setItems(locations.map { it.label }.toTypedArray()) { _, index ->
                 prefs.clearCachedForecast()
@@ -460,7 +472,7 @@ class MainActivity : AppCompatActivity() {
                 refreshWeather()
             }
             .setNegativeButton("Close", null)
-            .show()
+        )
     }
 
     private fun refreshWeather() {
@@ -486,7 +498,7 @@ class MainActivity : AppCompatActivity() {
             "Toggle compact date",
             "Toggle seconds in digital clock"
         )
-        AlertDialog.Builder(this)
+        showTvChoiceDialog(AlertDialog.Builder(this)
             .setTitle("Date and seconds")
             .setItems(options) { _, which ->
                 when (which) {
@@ -496,7 +508,7 @@ class MainActivity : AppCompatActivity() {
                 updateCardSummaries()
             }
             .setNegativeButton("Close", null)
-            .show()
+        )
     }
 
     private fun showScheduleSettings() {
@@ -508,9 +520,8 @@ class MainActivity : AppCompatActivity() {
             "Choose night particle effect",
             "Cycle night profile brightness"
         )
-        AlertDialog.Builder(this)
+        showTvChoiceDialog(AlertDialog.Builder(this)
             .setTitle("Day and night profiles")
-            .setMessage("The day profile uses the main clock and particle settings. The night profile has its own clock, particle effect, and brightness.")
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> prefs.scheduleEnabled = !prefs.scheduleEnabled
@@ -523,15 +534,14 @@ class MainActivity : AppCompatActivity() {
                 updateCardSummaries()
             }
             .setNegativeButton("Close", null)
-            .show()
+        )
     }
 
     private fun showPhotoSceneSettings() {
         val uris = prefs.getPhotoUris()
-        val actions = arrayOf("Select photos", if (prefs.isPhotoSceneEnabled) "Turn photo scene off" else "Turn photo scene on", "Clear selected photos")
-        AlertDialog.Builder(this)
+        val actions = arrayOf("Select photos", if (prefs.isPhotoSceneEnabled) "Turn photo scene off" else "Turn photo scene on", "Clear selected photos", "Photo privacy and access")
+        showTvChoiceDialog(AlertDialog.Builder(this)
             .setTitle("Personal photo scene")
-            .setMessage("Choose up to 30 images. Android's photo picker is tried first, with document picker fallback. Only selected images are accessed; photos stay on this device.")
             .setItems(actions) { _, which ->
                 when (which) {
                     0 -> openPhotoPicker()
@@ -544,17 +554,21 @@ class MainActivity : AppCompatActivity() {
                         prefs.clearPhotoUris()
                         updateCardSummaries()
                     }
+                    3 -> AlertDialog.Builder(this)
+                        .setTitle("Photo privacy")
+                        .setMessage("Only images you select are accessed. Selected images stay on this device; no broad storage permission is requested. Clear selected photos to remove saved access.")
+                        .setPositiveButton("Close", null)
+                        .show()
                 }
             }
             .setNegativeButton("Close", null)
-            .show()
+        )
     }
 
     private fun showQuickPresets() {
         val options = arrayOf("OLED Minimal", "Balanced Ambient", "Night Friendly")
-        AlertDialog.Builder(this)
+        showTvChoiceDialog(AlertDialog.Builder(this)
             .setTitle("Quick display preset")
-            .setMessage("Presets change display appearance only. Weather, location, and photos keep their current settings.")
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> {
@@ -579,7 +593,7 @@ class MainActivity : AppCompatActivity() {
                 updateCardSummaries()
             }
             .setNegativeButton("Cancel", null)
-            .show()
+        )
     }
 
     private fun openPhotoPicker() {
@@ -687,7 +701,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showNightClockChoices() {
         val modes = DisplayMode.entries.toTypedArray()
-        AlertDialog.Builder(this)
+        showTvChoiceDialog(AlertDialog.Builder(this)
             .setTitle("Night clock style")
             .setSingleChoiceItems(modes.map { it.displayName }.toTypedArray(), modes.indexOf(prefs.nightDisplayMode)) { dialog, which ->
                 prefs.nightDisplayMode = modes[which]
@@ -695,12 +709,12 @@ class MainActivity : AppCompatActivity() {
                 updateCardSummaries()
             }
             .setNegativeButton("Close", null)
-            .show()
+        , initialIndex = modes.indexOf(prefs.nightDisplayMode))
     }
 
     private fun showNightParticleChoices() {
         val modes = ParticleMode.entries.toTypedArray()
-        AlertDialog.Builder(this)
+        showTvChoiceDialog(AlertDialog.Builder(this)
             .setTitle("Night particle effect")
             .setSingleChoiceItems(modes.map { it.displayName }.toTypedArray(), modes.indexOf(prefs.nightParticleMode)) { dialog, which ->
                 prefs.nightParticleMode = modes[which]
@@ -708,7 +722,68 @@ class MainActivity : AppCompatActivity() {
                 updateCardSummaries()
             }
             .setNegativeButton("Close", null)
-            .show()
+        , initialIndex = modes.indexOf(prefs.nightParticleMode))
+    }
+
+    private fun showTvChoiceDialog(builder: AlertDialog.Builder, initialIndex: Int = 0) {
+        val dialog = builder.create()
+        var selectedIndex = initialIndex
+        var choiceList: ListView? = null
+
+        fun highlightSelection() {
+            val list = choiceList ?: return
+            list.setSelection(selectedIndex)
+            for (childIndex in 0 until list.childCount) {
+                val child = list.getChildAt(childIndex)
+                val rowIndex = list.firstVisiblePosition + childIndex
+                child.background = if (rowIndex == selectedIndex) {
+                    ContextCompat.getDrawable(this, R.drawable.bg_card_focused)
+                } else null
+            }
+        }
+
+        dialog.setOnShowListener {
+            val list: ListView = dialog.listView
+            val itemCount = list.adapter?.count ?: 0
+            if (itemCount > 0) {
+                selectedIndex = initialIndex.coerceIn(0, itemCount - 1)
+                choiceList = list
+                list.isFocusable = true
+                list.isFocusableInTouchMode = true
+                list.setItemsCanFocus(false)
+                list.selector = ContextCompat.getDrawable(this, R.drawable.bg_dialog_choice_selector)
+                list.contentDescription = "Choice list. Use Up and Down, then OK to select."
+                list.requestFocus()
+                list.post { if (dialog.isShowing) highlightSelection() }
+            }
+        }
+        dialog.setOnKeyListener { _, keyCode, event ->
+            val list = choiceList
+            val itemCount = list?.adapter?.count ?: 0
+            if (list == null || itemCount == 0 || event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    selectedIndex = (selectedIndex + 1).coerceAtMost(itemCount - 1)
+                    highlightSelection()
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    selectedIndex = (selectedIndex - 1).coerceAtLeast(0)
+                    highlightSelection()
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    list.performItemClick(
+                        list.getChildAt(selectedIndex - list.firstVisiblePosition),
+                        selectedIndex,
+                        list.adapter.getItemId(selectedIndex)
+                    )
+                    true
+                }
+                else -> false
+            }
+        }
+        dialog.show()
     }
 
     private fun showSetupChecker() {
