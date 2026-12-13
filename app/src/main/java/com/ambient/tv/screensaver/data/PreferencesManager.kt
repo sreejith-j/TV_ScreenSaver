@@ -2,6 +2,7 @@ package com.ambient.tv.screensaver.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.util.Calendar
 
 class PreferencesManager(context: Context) {
     private val prefs: SharedPreferences =
@@ -20,6 +21,13 @@ class PreferencesManager(context: Context) {
         const val KEY_NIGHT_DIM_PERCENT = "key_night_dim_percent"
         const val KEY_COMPACT_DATE = "key_compact_date"
         const val KEY_SHOW_SECONDS = "key_show_seconds"
+        const val KEY_SCHEDULE_ENABLED = "key_schedule_enabled"
+        const val KEY_NIGHT_START_MINUTE = "key_night_start_minute"
+        const val KEY_DAY_START_MINUTE = "key_day_start_minute"
+        const val KEY_NIGHT_DISPLAY_MODE = "key_night_display_mode"
+        const val KEY_NIGHT_PARTICLE_MODE = "key_night_particle_mode"
+        const val KEY_NIGHT_PROFILE_BRIGHTNESS = "key_night_profile_brightness"
+        const val KEY_DISPLAY_SCALE_PERCENT = "key_display_scale_percent"
 
         // Weather Cache Keys
         const val KEY_CACHED_TEMP = "key_cached_temp"
@@ -98,6 +106,81 @@ class PreferencesManager(context: Context) {
     var isSecondsEnabled: Boolean
         get() = prefs.getBoolean(KEY_SHOW_SECONDS, true)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_SECONDS, value).apply()
+
+    var scheduleEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SCHEDULE_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SCHEDULE_ENABLED, value).apply()
+
+    var nightStartMinute: Int
+        get() = prefs.getInt(KEY_NIGHT_START_MINUTE, 22 * 60).coerceIn(0, 1439)
+        set(value) = prefs.edit().putInt(KEY_NIGHT_START_MINUTE, value.coerceIn(0, 1439)).apply()
+
+    var dayStartMinute: Int
+        get() = prefs.getInt(KEY_DAY_START_MINUTE, 7 * 60).coerceIn(0, 1439)
+        set(value) = prefs.edit().putInt(KEY_DAY_START_MINUTE, value.coerceIn(0, 1439)).apply()
+
+    var nightDisplayMode: DisplayMode
+        get() = DisplayMode.fromId(prefs.getString(KEY_NIGHT_DISPLAY_MODE, DisplayMode.STACKED.id) ?: DisplayMode.STACKED.id)
+        set(value) = prefs.edit().putString(KEY_NIGHT_DISPLAY_MODE, value.id).apply()
+
+    var nightParticleMode: ParticleMode
+        get() = ParticleMode.fromId(prefs.getString(KEY_NIGHT_PARTICLE_MODE, ParticleMode.OFF.id) ?: ParticleMode.OFF.id)
+        set(value) = prefs.edit().putString(KEY_NIGHT_PARTICLE_MODE, value.id).apply()
+
+    var nightProfileBrightness: Int
+        get() = prefs.getInt(KEY_NIGHT_PROFILE_BRIGHTNESS, 28).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_NIGHT_PROFILE_BRIGHTNESS, value.coerceIn(0, 100)).apply()
+
+    var displayScalePercent: Int
+        get() = prefs.getInt(KEY_DISPLAY_SCALE_PERCENT, 100).coerceIn(75, 115)
+        set(value) = prefs.edit().putInt(KEY_DISPLAY_SCALE_PERCENT, value.coerceIn(75, 115)).apply()
+
+    fun cycleDisplayScalePercent() {
+        displayScalePercent = when (displayScalePercent) {
+            80 -> 90
+            90 -> 100
+            100 -> 110
+            else -> 80
+        }
+    }
+
+    fun isNightProfileActive(calendar: Calendar = Calendar.getInstance()): Boolean {
+        if (!scheduleEnabled || nightStartMinute == dayStartMinute) return false
+        val now = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+        return if (nightStartMinute < dayStartMinute) {
+            now >= nightStartMinute && now < dayStartMinute
+        } else {
+            now >= nightStartMinute || now < dayStartMinute
+        }
+    }
+
+    fun activeDisplayMode(calendar: Calendar = Calendar.getInstance()): DisplayMode =
+        if (isNightProfileActive(calendar)) nightDisplayMode else displayMode
+
+    fun activeParticleMode(calendar: Calendar = Calendar.getInstance()): ParticleMode =
+        if (isNightProfileActive(calendar)) nightParticleMode else particleMode
+
+    fun activeDimPercent(calendar: Calendar = Calendar.getInstance()): Int {
+        if (scheduleEnabled) return if (isNightProfileActive(calendar)) nightProfileBrightness else 100
+        val hour = calendar.get(Calendar.HOUR_OF_DAY)
+        return if (isNightDimmerEnabled && (hour >= 22 || hour < 7)) nightDimPercent else 100
+    }
+
+    fun formatScheduleMinute(minute: Int): String = String.format(
+        java.util.Locale.getDefault(),
+        "%02d:%02d",
+        minute.coerceIn(0, 1439) / 60,
+        minute.coerceIn(0, 1439) % 60
+    )
+
+    fun cycleNightProfileBrightness() {
+        nightProfileBrightness = when (nightProfileBrightness) {
+            28 -> 15
+            15 -> 40
+            40 -> 0
+            else -> 28
+        }
+    }
 
     var isWeatherEnabled: Boolean
         get() = prefs.getBoolean(KEY_WEATHER_ENABLED, false)

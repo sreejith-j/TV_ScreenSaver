@@ -1,14 +1,18 @@
 package com.ambient.tv.screensaver
 
 import android.content.Intent
+import android.content.ComponentName
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.text.format.DateFormat
 import android.view.View
+import android.app.TimePickerDialog
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.content.pm.PackageManager
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.ambient.tv.screensaver.data.AccentTheme
@@ -40,6 +44,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardBurnIn: View
     private lateinit var cardWeatherLocation: View
     private lateinit var cardDateSeconds: View
+    private lateinit var cardSchedule: View
+    private lateinit var cardDisplayScale: View
+    private lateinit var cardSetupCheck: View
 
     private lateinit var tvDreamSettingsValue: TextView
     private lateinit var tvDisplayModeValue: TextView
@@ -53,6 +60,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvBurnInValue: TextView
     private lateinit var tvWeatherLocationValue: TextView
     private lateinit var tvDateSecondsValue: TextView
+    private lateinit var tvScheduleValue: TextView
+    private lateinit var tvDisplayScaleValue: TextView
+    private lateinit var tvSetupCheckValue: TextView
 
     private val activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val weatherRepository by lazy { WeatherRepository(applicationContext) }
@@ -99,6 +109,9 @@ class MainActivity : AppCompatActivity() {
         cardBurnIn = findViewById(R.id.cardBurnIn)
         cardWeatherLocation = findViewById(R.id.cardWeatherLocation)
         cardDateSeconds = findViewById(R.id.cardDateSeconds)
+        cardSchedule = findViewById(R.id.cardSchedule)
+        cardDisplayScale = findViewById(R.id.cardDisplayScale)
+        cardSetupCheck = findViewById(R.id.cardSetupCheck)
 
         tvDreamSettingsValue = findViewById(R.id.tvDreamSettingsValue)
         tvDisplayModeValue = findViewById(R.id.tvDisplayModeValue)
@@ -112,6 +125,9 @@ class MainActivity : AppCompatActivity() {
         tvBurnInValue = findViewById(R.id.tvBurnInValue)
         tvWeatherLocationValue = findViewById(R.id.tvWeatherLocationValue)
         tvDateSecondsValue = findViewById(R.id.tvDateSecondsValue)
+        tvScheduleValue = findViewById(R.id.tvScheduleValue)
+        tvDisplayScaleValue = findViewById(R.id.tvDisplayScaleValue)
+        tvSetupCheckValue = findViewById(R.id.tvSetupCheckValue)
     }
 
     private fun isCurrentlyDefaultDream(): Boolean {
@@ -125,12 +141,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateCardSummaries() {
         // Screensaver active status
-        if (isCurrentlyDefaultDream()) {
-            tvDreamSettingsValue.text = "Active Screensaver (Runs automatically when TV is idle)"
+        if (isCurrentlyDefaultDream() && isScreensaverEnabled()) {
+            tvDreamSettingsValue.text = "Selected and enabled"
             tvDreamSettingsValue.setTextColor(resources.getColor(R.color.text_accent))
+        } else if (isCurrentlyDefaultDream()) {
+            tvDreamSettingsValue.text = "Selected, but screensaver is disabled in system settings"
+            tvDreamSettingsValue.setTextColor(resources.getColor(R.color.text_secondary))
         } else {
             tvDreamSettingsValue.text = "Click to activate as default TV screensaver"
             tvDreamSettingsValue.setTextColor(resources.getColor(R.color.text_secondary))
+        }
+        tvSetupCheckValue.text = when {
+            !isDreamServiceInstalled() -> "Service missing · reinstall the app"
+            isCurrentlyDefaultDream() && isScreensaverEnabled() -> "Ready · preview or inspect device settings"
+            else -> "Check service selection, system enable state, and device setup"
         }
 
         // Display mode
@@ -200,6 +224,15 @@ class MainActivity : AppCompatActivity() {
             else -> "Automatic by network IP · ${weatherCacheSummary()}"
         }
         tvDateSecondsValue.text = "${if (prefs.isCompactDate) "Short date" else "Full weekday"} · Digital seconds ${if (prefs.isSecondsEnabled) "on" else "off"}"
+        tvScheduleValue.text = if (prefs.scheduleEnabled) {
+            val state = if (prefs.isNightProfileActive()) "Night profile active" else "Day profile active"
+            if (prefs.nightStartMinute == prefs.dayStartMinute) {
+                "On, but start times match · no night interval"
+            } else {
+                "$state · ${prefs.formatScheduleMinute(prefs.nightStartMinute)}–${prefs.formatScheduleMinute(prefs.dayStartMinute)} · ${prefs.nightDisplayMode.displayName} / ${prefs.nightProfileBrightness}%"
+            }
+        } else "Off · day settings are always used"
+        tvDisplayScaleValue.text = "${prefs.displayScalePercent}% · compact through large"
     }
 
     private fun weatherCacheSummary(): String {
@@ -343,28 +376,116 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun showScheduleSettings() {
+        val options = arrayOf(
+            if (prefs.scheduleEnabled) "Turn schedule off" else "Turn schedule on",
+            "Set night profile start",
+            "Set day profile start",
+            "Choose night clock style",
+            "Choose night particle effect",
+            "Cycle night profile brightness"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Day and night profiles")
+            .setMessage("The day profile uses the main clock and particle settings. The night profile has its own clock, particle effect, and brightness.")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> prefs.scheduleEnabled = !prefs.scheduleEnabled
+                    1 -> showScheduleTimePicker(true)
+                    2 -> showScheduleTimePicker(false)
+                    3 -> showNightClockChoices()
+                    4 -> showNightParticleChoices()
+                    5 -> prefs.cycleNightProfileBrightness()
+                }
+                updateCardSummaries()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showScheduleTimePicker(isNightStart: Boolean) {
+        val currentMinute = if (isNightStart) prefs.nightStartMinute else prefs.dayStartMinute
+        TimePickerDialog(
+            this,
+            { _, hour, minute ->
+                if (isNightStart) prefs.nightStartMinute = hour * 60 + minute
+                else prefs.dayStartMinute = hour * 60 + minute
+                updateCardSummaries()
+            },
+            currentMinute / 60,
+            currentMinute % 60,
+            DateFormat.is24HourFormat(this)
+        ).show()
+    }
+
+    private fun showNightClockChoices() {
+        val modes = DisplayMode.entries.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Night clock style")
+            .setSingleChoiceItems(modes.map { it.displayName }.toTypedArray(), modes.indexOf(prefs.nightDisplayMode)) { dialog, which ->
+                prefs.nightDisplayMode = modes[which]
+                dialog.dismiss()
+                updateCardSummaries()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showNightParticleChoices() {
+        val modes = ParticleMode.entries.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Night particle effect")
+            .setSingleChoiceItems(modes.map { it.displayName }.toTypedArray(), modes.indexOf(prefs.nightParticleMode)) { dialog, which ->
+                prefs.nightParticleMode = modes[which]
+                dialog.dismiss()
+                updateCardSummaries()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showSetupChecker() {
+        val serviceAvailable = isDreamServiceInstalled()
+        val selected = isCurrentlyDefaultDream()
+        val enabled = isScreensaverEnabled()
+        val writePermission = packageManager.checkPermission(
+            "android.permission.WRITE_SECURE_SETTINGS",
+            packageName
+        ) == PackageManager.PERMISSION_GRANTED
+        val report = listOf(
+            "DreamService installed: ${if (serviceAvailable) "yes" else "no"}",
+            "TV launcher feature reported: ${if (packageManager.hasSystemFeature("android.software.leanback")) "yes" else "no"}",
+            "Selected as default: ${if (selected) "yes" else "no"}",
+            "System screensaver enabled: ${if (enabled) "yes" else "no"}",
+            "Direct settings permission: ${if (writePermission) "granted" else "not granted (ADB may be required)"}",
+            "\nTV manufacturers may apply their own idle timeout or hide third-party screensavers. Use Preview to check rendering; it does not prove that the TV will launch the service automatically."
+        ).joinToString("\n")
+
+        AlertDialog.Builder(this)
+            .setTitle("Screensaver setup check")
+            .setMessage(report)
+            .setPositiveButton("Set as default") { _, _ -> activateScreensaver() }
+            .setNeutralButton("Preview") { _, _ -> startActivity(Intent(this, PreviewActivity::class.java)) }
+            .setNegativeButton("System settings") { _, _ -> openDreamSettingsOrExplain() }
+            .show()
+    }
+
+    private fun isDreamServiceInstalled(): Boolean = runCatching {
+        packageManager.getServiceInfo(ComponentName(this, AmbientDreamService::class.java), 0)
+    }.isSuccess
+
+    private fun isScreensaverEnabled(): Boolean = runCatching {
+        Settings.Secure.getInt(contentResolver, "screensaver_enabled", 0) == 1
+    }.getOrDefault(false)
+
     private fun setupListeners() {
         cardPreview.setOnClickListener {
             val intent = Intent(this, PreviewActivity::class.java)
             startActivity(intent)
         }
 
-        cardDreamSettings.setOnClickListener {
-            try {
-                val selected = Settings.Secure.putString(contentResolver, "screensaver_components", DREAM_COMPONENT)
-                val enabled = Settings.Secure.putInt(contentResolver, "screensaver_enabled", 1)
-                if (selected && enabled) {
-                    Toast.makeText(this, "Ambient TV is active as your TV screensaver!", Toast.LENGTH_LONG).show()
-                } else {
-                    openDreamSettingsOrExplain()
-                }
-                updateCardSummaries()
-            } catch (e: SecurityException) {
-                openDreamSettingsOrExplain()
-            } catch (e: Exception) {
-                Toast.makeText(this, "Could not set screensaver: ${e.message}", Toast.LENGTH_SHORT).show()
-            }
-        }
+        cardDreamSettings.setOnClickListener { activateScreensaver() }
+        cardSetupCheck.setOnClickListener { showSetupChecker() }
 
         cardDisplayMode.setOnClickListener {
             prefs.displayMode = DisplayMode.next(prefs.displayMode)
@@ -413,6 +534,28 @@ class MainActivity : AppCompatActivity() {
 
         cardWeatherLocation.setOnClickListener { showWeatherSettings() }
         cardDateSeconds.setOnClickListener { showClockOptions() }
+        cardSchedule.setOnClickListener { showScheduleSettings() }
+        cardDisplayScale.setOnClickListener {
+            prefs.cycleDisplayScalePercent()
+            updateCardSummaries()
+        }
+    }
+
+    private fun activateScreensaver() {
+        try {
+            val selected = Settings.Secure.putString(contentResolver, "screensaver_components", DREAM_COMPONENT)
+            val enabled = Settings.Secure.putInt(contentResolver, "screensaver_enabled", 1)
+            if (selected && enabled) {
+                Toast.makeText(this, "Ambient TV is selected and enabled", Toast.LENGTH_LONG).show()
+            } else {
+                openDreamSettingsOrExplain()
+            }
+            updateCardSummaries()
+        } catch (_: SecurityException) {
+            openDreamSettingsOrExplain()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Could not set screensaver: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun openDreamSettingsOrExplain() {

@@ -62,13 +62,15 @@ class AmbientDisplayView @JvmOverloads constructor(
     private lateinit var weatherDivider: View
     private var currentWeather: WeatherData? = null
     private var appliedAccentColor: Int = 0
+    private var appliedDisplayMode: DisplayMode? = null
+    private var appliedParticleMode: ParticleMode? = null
 
     private val tickerRunnable = object : Runnable {
         override fun run() {
             updateDisplay()
             val now = System.currentTimeMillis()
             // If dot matrix shows seconds, tick every second; else tick on minute boundaries
-            val interval = if (prefs.displayMode == DisplayMode.DOT_MATRIX && prefs.isSecondsEnabled) {
+            val interval = if (prefs.activeDisplayMode() == DisplayMode.DOT_MATRIX && prefs.isSecondsEnabled) {
                 1000L - (now % 1000L)
             } else {
                 60_000L - (now % 60_000L)
@@ -181,41 +183,28 @@ class AmbientDisplayView @JvmOverloads constructor(
         // Aura & Particles
         auraView.setAuraColor(accentColor)
         auraView.setAuraEnabled(prefs.isAuraEnabled)
-        val particleMode = prefs.particleMode
-        particleView.setParticleMode(
-            if (!prefs.isWeatherEnabled && particleMode == ParticleMode.AUTO) {
-                ParticleMode.OFF
-            } else particleMode
-        )
-
-        // Display Mode Visibility
-        layoutHorizontal.visibility = if (prefs.displayMode == DisplayMode.HORIZONTAL) View.VISIBLE else View.GONE
-        layoutStacked.visibility = if (prefs.displayMode == DisplayMode.STACKED) View.VISIBLE else View.GONE
-        layoutAnalog.visibility = if (prefs.displayMode == DisplayMode.ANALOG) View.VISIBLE else View.GONE
-        layoutDotMatrix.visibility = if (prefs.displayMode == DisplayMode.DOT_MATRIX) View.VISIBLE else View.GONE
+        appliedAccentColor = accentColor
+        applyScheduledProfile()
     }
 
     private fun updateDisplay() {
+        val calendar = Calendar.getInstance()
+        applyScheduledProfile(calendar)
         updateAccentTheme()
         currentWeather?.let { updateWeatherStatus(it) }
-        val calendar = Calendar.getInstance()
+        val contentScale = prefs.displayScalePercent / 100f
+        contentContainer.scaleX = contentScale
+        contentContainer.scaleY = contentScale
         val is12Hour = prefs.is12HourFormat
 
-        // Night Dimmer check (between 22:00 and 07:00)
-        if (prefs.isNightDimmerEnabled) {
-            val hourOfDay = calendar.get(Calendar.HOUR_OF_DAY)
-            val isNight = hourOfDay >= 22 || hourOfDay < 7
-            alpha = if (isNight) prefs.nightDimPercent / 100f else 1.0f
-        } else {
-            alpha = 1.0f
-        }
+        alpha = prefs.activeDimPercent(calendar) / 100f
 
         // Date: "Saturday, Nov 14"
         val datePattern = if (prefs.isCompactDate) "EEE, MMM d" else "EEEE, MMM d"
         val dateFormat = SimpleDateFormat(datePattern, Locale.getDefault())
         tvDate.text = dateFormat.format(calendar.time)
 
-        when (prefs.displayMode) {
+        when (prefs.activeDisplayMode(calendar)) {
             DisplayMode.HORIZONTAL -> {
                 val timePattern = if (is12Hour) "h:mm" else "HH:mm"
                 val timeFormat = SimpleDateFormat(timePattern, Locale.getDefault())
@@ -282,6 +271,26 @@ class AmbientDisplayView @JvmOverloads constructor(
         tvClockDotMatrix.setTextColor(accentColor)
         analogClockView.setAccentColor(accentColor)
         auraView.setAuraColor(accentColor)
+    }
+
+    private fun applyScheduledProfile(calendar: Calendar = Calendar.getInstance()) {
+        val mode = prefs.activeDisplayMode(calendar)
+        if (mode != appliedDisplayMode) {
+            layoutHorizontal.visibility = if (mode == DisplayMode.HORIZONTAL) View.VISIBLE else View.GONE
+            layoutStacked.visibility = if (mode == DisplayMode.STACKED) View.VISIBLE else View.GONE
+            layoutAnalog.visibility = if (mode == DisplayMode.ANALOG) View.VISIBLE else View.GONE
+            layoutDotMatrix.visibility = if (mode == DisplayMode.DOT_MATRIX) View.VISIBLE else View.GONE
+            appliedDisplayMode = mode
+        }
+
+        val selectedParticleMode = prefs.activeParticleMode(calendar)
+        val modeToApply = if (!prefs.isWeatherEnabled && selectedParticleMode == ParticleMode.AUTO) {
+            ParticleMode.OFF
+        } else selectedParticleMode
+        if (modeToApply != appliedParticleMode) {
+            particleView.setParticleMode(modeToApply)
+            appliedParticleMode = modeToApply
+        }
     }
 
     private fun displayWeather(weather: WeatherData) {

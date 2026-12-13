@@ -6,13 +6,16 @@ Ambient TV is an Android TV / Google TV screensaver that displays a clock, date,
 
 - Four clock styles: horizontal, stacked, analog, and monospaced digital.
 - Eight accent choices, including a circadian theme that updates while the screensaver is running.
+- Optional day and night profiles with configurable start times, a separate night clock style, particle effect, and brightness.
+- Four display-size settings to make the content smaller for overscan or larger for comfortable viewing.
 - Optional weather and animated rain, snow, stars, and sun motes.
 - Adjustable night dimming, aura toggle, temperature/time formats, date style, digital seconds, and slow content shifting for burn-in mitigation.
 - Full-screen preview and settings navigable with a TV remote.
+- A setup checker that reports service registration, screensaver selection, enabled state, and whether direct secure-setting access is available.
 
 Weather is **off by default**. Enable it from **Weather and Location** in the app settings. You can use automatic network-based location or enter a label and coordinates manually. Automatic location sends the network IP to `ipwho.is` to estimate a city; weather coordinates are sent to Open-Meteo. Manual mode skips the IP lookup. Weather data and location settings are stored locally, and **Turn weather off and clear** removes them. Cached weather is shown for up to 12 hours; the display reports its age and credits Open-Meteo, identifies that values are formatted by Ambient TV, and links to the data license. Open-Meteo's free API is for non-commercial use; commercial distribution should use an appropriate plan.
 
-The particle animation is paced at about 30 frames per second and stops when effects are disabled. The project does not currently publish power or CPU benchmark results, so performance will vary by TV hardware.
+The particle animation is paced at about 30 frames per second and stops when effects are disabled. The project does not currently publish power or CPU benchmark results, so performance will vary by TV hardware. Day settings remain the main display settings; when profiles are enabled, the selected night profile takes over during its configured time range.
 
 ## Compatibility
 
