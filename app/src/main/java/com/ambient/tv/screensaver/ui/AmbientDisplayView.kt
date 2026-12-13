@@ -69,7 +69,7 @@ class AmbientDisplayView @JvmOverloads constructor(
     private var appliedAccentColor: Int = 0
     private var appliedDisplayMode: DisplayMode? = null
     private var appliedParticleMode: ParticleMode? = null
-    private var previewNightProfile: Boolean? = null
+    private var inlinePreviewScale: Float? = null
     private var photoIndex = 0
     private val photoRunnable = object : Runnable {
         override fun run() { showNextPhoto(); handler.postDelayed(this, 30_000L) }
@@ -147,7 +147,7 @@ class AmbientDisplayView @JvmOverloads constructor(
         handler.removeCallbacks(tickerRunnable)
         tickerRunnable.run()
 
-        if (prefs.isBurnInProtectionEnabled) {
+        if (prefs.isBurnInProtectionEnabled && inlinePreviewScale == null) {
             burnInProtector?.start()
         }
 
@@ -211,13 +211,12 @@ class AmbientDisplayView @JvmOverloads constructor(
         applyScheduledProfile(calendar)
         updateAccentTheme()
         currentWeather?.let { updateWeatherStatus(it) }
-        val contentScale = prefs.displayScalePercent / 100f
+        val contentScale = prefs.displayScalePercent / 100f * (inlinePreviewScale ?: 1f)
         contentContainer.scaleX = contentScale
         contentContainer.scaleY = contentScale
         val is12Hour = prefs.is12HourFormat
 
-        val dimPercent = previewNightProfile?.let { if (it) prefs.nightProfileBrightness else 100 }
-            ?: prefs.activeDimPercent(calendar)
+        val dimPercent = prefs.activeDimPercent(calendar)
         alpha = dimPercent / 100f
 
         // Date: "Saturday, Nov 14"
@@ -304,8 +303,7 @@ class AmbientDisplayView @JvmOverloads constructor(
             appliedDisplayMode = mode
         }
 
-        val selectedParticleMode = previewNightProfile?.let { if (it) prefs.nightParticleMode else prefs.particleMode }
-            ?: prefs.activeParticleMode(calendar)
+        val selectedParticleMode = prefs.activeParticleMode(calendar)
         val modeToApply = if (!prefs.isWeatherEnabled && selectedParticleMode == ParticleMode.AUTO) {
             ParticleMode.OFF
         } else selectedParticleMode
@@ -401,14 +399,13 @@ class AmbientDisplayView @JvmOverloads constructor(
     }
 
     private fun activeDisplayMode(calendar: Calendar = Calendar.getInstance()): DisplayMode =
-        previewNightProfile?.let { if (it) prefs.nightDisplayMode else prefs.displayMode }
-            ?: prefs.activeDisplayMode(calendar)
+        prefs.activeDisplayMode(calendar)
 
     private fun particleNightOverride(calendar: Calendar = Calendar.getInstance()): Boolean? =
-        previewNightProfile ?: if (prefs.scheduleEnabled) prefs.isNightProfileActive(calendar) else null
+        if (prefs.scheduleEnabled) prefs.isNightProfileActive(calendar) else null
 
-    fun setPreviewProfileOverride(isNight: Boolean?) {
-        previewNightProfile = isNight
+    fun setInlinePreviewScale(scale: Float) {
+        inlinePreviewScale = scale.coerceIn(0.15f, 1f)
     }
 
     private fun updatePhotoScene() {

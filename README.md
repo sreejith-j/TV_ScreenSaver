@@ -14,7 +14,9 @@ Ambient TV is an Android TV / Google TV screensaver that displays a clock, date,
 - A true canvas-drawn 5×7 dot-matrix clock, plus day/night profile previews that do not change saved settings.
 - Optional system-level screen dimming; device behavior varies, while in-app profile brightness remains available.
 - Adjustable night dimming, aura toggle, temperature/time formats, date style, digital seconds, and slow content shifting for burn-in mitigation.
-- Full-screen preview and settings navigable with a TV remote.
+- Live preview pinned above the settings, with a prominent one-step default-screensaver action.
+- Remote-friendly weather controls with explicit on/off, saved-city selection, and manual coordinates when city search is unavailable.
+- TV-compatible photo picking with Android Photo Picker, document picker, and content-picker fallbacks.
 - A setup checker that reports service registration, screensaver selection, enabled state, and whether direct secure-setting access is available.
 
 Weather is **off by default**. Enable it from **Weather and Location** in the app settings. You can use automatic network-based location or search for a city and save up to five places. Automatic location sends the network IP to `ipwho.is` to estimate a city; city search sends the entered search term to Open-Meteo's geocoding service, which uses GeoNames data; selected coordinates are sent to Open-Meteo for forecasts. Choosing a saved city skips the IP lookup. Weather and place settings are stored locally, and **Turn weather off and clear** removes them. Cached weather is shown for up to 12 hours; the display reports its age and provides data attribution and a license link. Open-Meteo's free API is for non-commercial use; commercial distribution should use an appropriate plan.
@@ -30,7 +32,7 @@ The particle animation is paced at about 30 frames per second and stops when eff
 - Compile / target SDK: 34.
 - The app requests network access only for the optional weather feature. It does not include analytics or advertising SDKs.
 
-Third-party screensaver selection varies across TV brands and Android versions. Some Google TV devices hide third-party screensavers from their settings UI. The in-app activation action tries the system screensaver settings when direct activation is unavailable; on some devices, selecting the service requires ADB. This is device behavior, not a guarantee that every TV exposes the same menu.
+Third-party screensaver selection varies across TV brands and Android versions. The in-app **Set as Default Screensaver** action selects and enables Ambient TV when the OS permits it, then opens system screensaver settings when manual selection is required. Some Google TV devices hide third-party screensavers from their settings UI; device idle and power settings can also affect whether the screensaver starts.
 
 ## Build
 

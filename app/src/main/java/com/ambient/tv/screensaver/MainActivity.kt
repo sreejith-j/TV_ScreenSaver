@@ -4,11 +4,15 @@ import android.content.Intent
 import android.net.Uri
 import android.content.ComponentName
 import android.os.Bundle
+import android.os.Build
+import android.provider.MediaStore
 import android.provider.Settings
+import android.text.InputType
 import android.text.format.DateFormat
 import android.view.View
 import android.app.TimePickerDialog
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.content.pm.PackageManager
@@ -21,6 +25,10 @@ import com.ambient.tv.screensaver.data.LocationMode
 import com.ambient.tv.screensaver.data.PreferencesManager
 import com.ambient.tv.screensaver.data.WeatherRepository
 import com.ambient.tv.screensaver.data.WeatherLocation
+import com.ambient.tv.screensaver.ui.AmbientDisplayView
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,8 +39,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var prefs: PreferencesManager
 
-    private lateinit var cardPreview: View
-    private lateinit var cardDreamSettings: View
+    private lateinit var inlineAmbientPreview: AmbientDisplayView
+    private lateinit var btnSetDefault: TextView
+    private lateinit var tvDefaultStatus: TextView
     private lateinit var cardDisplayMode: View
     private lateinit var cardAccentTheme: View
     private lateinit var cardAuraGlow: View
@@ -51,7 +60,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardSystemDimming: View
     private lateinit var cardQuickPreset: View
 
-    private lateinit var tvDreamSettingsValue: TextView
     private lateinit var tvDisplayModeValue: TextView
     private lateinit var tvAccentThemeValue: TextView
     private lateinit var tvAuraGlowValue: TextView
@@ -72,6 +80,8 @@ class MainActivity : AppCompatActivity() {
 
     private val activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val weatherRepository by lazy { WeatherRepository(applicationContext) }
+    private var leavingForExternalActivity = false
+    private var photoPickerRequiresCopy = false
 
     companion object {
         private const val DREAM_COMPONENT = "com.ambient.tv.screensaver/.AmbientDreamService"
@@ -87,11 +97,23 @@ class MainActivity : AppCompatActivity() {
         updateCardSummaries()
         setupListeners()
 
-        cardPreview.requestFocus()
+        inlineAmbientPreview.setInlinePreviewScale(0.30f)
+        btnSetDefault.requestFocus()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        inlineAmbientPreview.startAmbient()
+    }
+
+    override fun onStop() {
+        inlineAmbientPreview.stopAmbient()
+        super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
+        leavingForExternalActivity = false
         updateCardSummaries()
     }
 
@@ -99,12 +121,13 @@ class MainActivity : AppCompatActivity() {
         super.onUserLeaveHint()
         // Cleanly finish when the user presses Home on the TV remote
         // so the activity never lingers behind the launcher in the back stack.
-        finish()
+        if (!leavingForExternalActivity) finish()
     }
 
     private fun initViews() {
-        cardPreview = findViewById(R.id.cardPreview)
-        cardDreamSettings = findViewById(R.id.cardDreamSettings)
+        inlineAmbientPreview = findViewById(R.id.inlineAmbientPreview)
+        btnSetDefault = findViewById(R.id.btnSetDefault)
+        tvDefaultStatus = findViewById(R.id.tvDefaultStatus)
         cardDisplayMode = findViewById(R.id.cardDisplayMode)
         cardAccentTheme = findViewById(R.id.cardAccentTheme)
         cardAuraGlow = findViewById(R.id.cardAuraGlow)
@@ -123,7 +146,6 @@ class MainActivity : AppCompatActivity() {
         cardSystemDimming = findViewById(R.id.cardSystemDimming)
         cardQuickPreset = findViewById(R.id.cardQuickPreset)
 
-        tvDreamSettingsValue = findViewById(R.id.tvDreamSettingsValue)
         tvDisplayModeValue = findViewById(R.id.tvDisplayModeValue)
         tvAccentThemeValue = findViewById(R.id.tvAccentThemeValue)
         tvAuraGlowValue = findViewById(R.id.tvAuraGlowValue)
@@ -153,20 +175,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateCardSummaries() {
-        // Screensaver active status
-        if (isCurrentlyDefaultDream() && isScreensaverEnabled()) {
-            tvDreamSettingsValue.text = "Selected and enabled"
-            tvDreamSettingsValue.setTextColor(resources.getColor(R.color.text_accent))
-        } else if (isCurrentlyDefaultDream()) {
-            tvDreamSettingsValue.text = "Selected, but screensaver is disabled in system settings"
-            tvDreamSettingsValue.setTextColor(resources.getColor(R.color.text_secondary))
+        val selectedAsDefault = isCurrentlyDefaultDream()
+        val systemEnabled = isScreensaverEnabled()
+        if (selectedAsDefault && systemEnabled) {
+            tvDefaultStatus.text = "Selected and enabled"
+            btnSetDefault.text = "Screensaver Is Default"
+        } else if (selectedAsDefault) {
+            tvDefaultStatus.text = "Selected, but disabled in system settings"
+            btnSetDefault.text = "Enable Screensaver"
         } else {
-            tvDreamSettingsValue.text = "Click to activate as default TV screensaver"
-            tvDreamSettingsValue.setTextColor(resources.getColor(R.color.text_secondary))
+            tvDefaultStatus.text = "Not selected as the TV screensaver"
+            btnSetDefault.text = "Set as Default Screensaver"
         }
         tvSetupCheckValue.text = when {
             !isDreamServiceInstalled() -> "Service missing · reinstall the app"
-            isCurrentlyDefaultDream() && isScreensaverEnabled() -> "Ready · preview or inspect device settings"
+            selectedAsDefault && systemEnabled -> "Ready · inspect device settings"
             else -> "Check service selection, system enable state, and device setup"
         }
 
@@ -229,7 +252,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         tvWeatherLocationValue.text = when {
-            !prefs.isWeatherEnabled -> "Off · no location or weather requests"
+            !prefs.isWeatherEnabled -> "Off · choose a city or turn weather on"
             prefs.locationMode == LocationMode.MANUAL -> {
                 val location = prefs.getManualLocation()?.third ?: "Location not set"
                 "Manual: $location · ${weatherCacheSummary()}"
@@ -260,34 +283,49 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showWeatherSettings() {
+        val savedCount = prefs.getSavedWeatherLocations().size
         val options = arrayOf(
-            "Enable / refresh automatic network location",
+            if (prefs.isWeatherEnabled) "Turn weather off" else "Turn weather on",
             "Search and save a city",
-            "Choose a saved city",
+            if (savedCount > 0) "Choose a saved city ($savedCount)" else "Choose a saved city",
+            "Use automatic network location",
+            "Enter location coordinates",
             "Refresh weather now",
             "Turn weather off and clear saved weather/location"
         )
         AlertDialog.Builder(this)
             .setTitle("Weather and location")
-            .setMessage("Weather is off by default. Automatic location sends your network IP to ipwho.is to estimate a city. City search sends the entered name to Open-Meteo Geocoding; it does not use the IP lookup. Coordinates are sent to Open-Meteo for weather.")
+            .setMessage("Choose a city or turn weather on. City search uses Open-Meteo Geocoding; coordinates are sent to Open-Meteo for weather. Automatic location also sends your network IP to ipwho.is to estimate a city.")
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> {
-                        prefs.clearManualLocation()
-                        prefs.clearCachedForecast()
-                        prefs.clearAutomaticCoordinates()
-                        prefs.locationMode = LocationMode.AUTO
-                        prefs.isWeatherEnabled = true
-                        refreshWeather()
+                        if (prefs.isWeatherEnabled) {
+                            prefs.isWeatherEnabled = false
+                            updateCardSummaries()
+                        } else {
+                            if (prefs.locationMode == LocationMode.MANUAL && prefs.getManualLocation() == null) {
+                                prefs.locationMode = LocationMode.AUTO
+                            }
+                            prefs.isWeatherEnabled = true
+                            refreshWeather()
+                        }
                     }
                     1 -> showCitySearchDialog()
                     2 -> showSavedWeatherLocations()
                     3 -> {
+                        prefs.locationMode = LocationMode.AUTO
+                        prefs.clearCachedForecast()
+                        prefs.clearAutomaticCoordinates()
+                        prefs.isWeatherEnabled = true
+                        refreshWeather()
+                    }
+                    4 -> showManualCoordinatesDialog()
+                    5 -> {
                         if (!prefs.isWeatherEnabled) {
                             Toast.makeText(this, "Enable weather first", Toast.LENGTH_SHORT).show()
                         } else refreshWeather()
                     }
-                    4 -> AlertDialog.Builder(this)
+                    6 -> AlertDialog.Builder(this)
                         .setTitle("Turn weather off?")
                         .setMessage("This removes cached weather, automatic coordinates, and saved city locations from this app.")
                         .setNegativeButton("Cancel", null)
@@ -327,11 +365,64 @@ class MainActivity : AppCompatActivity() {
                 activityScope.launch {
                     val locations = weatherRepository.searchLocations(query)
                     if (locations.isEmpty()) {
-                        Toast.makeText(this@MainActivity, "No places found; try adding a region or country", Toast.LENGTH_LONG).show()
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("No matching places")
+                            .setMessage("Check the spelling or enter the location's coordinates instead.")
+                            .setPositiveButton("Enter coordinates") { _, _ -> showManualCoordinatesDialog() }
+                            .setNegativeButton("Close", null)
+                            .show()
                     } else {
                         showWeatherLocationResults(locations)
                     }
                 }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showManualCoordinatesDialog() {
+        val cityInput = EditText(this).apply { hint = "Location name"; setSingleLine(true) }
+        val latitudeInput = EditText(this).apply {
+            hint = "Latitude (−90 to 90)"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+        }
+        val longitudeInput = EditText(this).apply {
+            hint = "Longitude (−180 to 180)"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+        }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(cityInput)
+            addView(latitudeInput)
+            addView(longitudeInput)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Set location coordinates")
+            .setMessage("Coordinates are saved on this device and sent to Open-Meteo for weather.")
+            .setView(fields)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save and enable", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val label = cityInput.text.toString().trim()
+                val latitude = latitudeInput.text.toString().toDoubleOrNull()
+                val longitude = longitudeInput.text.toString().toDoubleOrNull()
+                if (label.isBlank() || latitude == null || longitude == null || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) {
+                    Toast.makeText(this, "Enter a name and valid coordinates", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                prefs.clearCachedForecast()
+                prefs.saveManualLocation(latitude, longitude, label)
+                prefs.locationMode = LocationMode.MANUAL
+                prefs.isWeatherEnabled = true
+                dialog.dismiss()
+                updateCardSummaries()
+                refreshWeather()
             }
         }
         dialog.show()
@@ -373,6 +464,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshWeather() {
+        updateCardSummaries()
         activityScope.launch {
             val previousUpdate = prefs.getLastWeatherUpdateTime()
             val weather = weatherRepository.getWeather(forceRefresh = true)
@@ -414,9 +506,7 @@ class MainActivity : AppCompatActivity() {
             "Set day profile start",
             "Choose night clock style",
             "Choose night particle effect",
-            "Cycle night profile brightness",
-            "Preview day profile",
-            "Preview night profile"
+            "Cycle night profile brightness"
         )
         AlertDialog.Builder(this)
             .setTitle("Day and night profiles")
@@ -429,8 +519,6 @@ class MainActivity : AppCompatActivity() {
                     3 -> showNightClockChoices()
                     4 -> showNightParticleChoices()
                     5 -> prefs.cycleNightProfileBrightness()
-                    6 -> launchProfilePreview(false)
-                    7 -> launchProfilePreview(true)
                 }
                 updateCardSummaries()
             }
@@ -438,16 +526,12 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun launchProfilePreview(isNight: Boolean) {
-        startActivity(Intent(this, PreviewActivity::class.java).putExtra(PreviewActivity.EXTRA_PROFILE, if (isNight) "night" else "day"))
-    }
-
     private fun showPhotoSceneSettings() {
         val uris = prefs.getPhotoUris()
         val actions = arrayOf("Select photos", if (prefs.isPhotoSceneEnabled) "Turn photo scene off" else "Turn photo scene on", "Clear selected photos")
         AlertDialog.Builder(this)
             .setTitle("Personal photo scene")
-            .setMessage("Choose up to 30 images through Android's document picker. The app keeps access only to selected images; no broad storage permission is requested. Photos stay on this device.")
+            .setMessage("Choose up to 30 images. Android's photo picker is tried first, with document picker fallback. Only selected images are accessed; photos stay on this device.")
             .setItems(actions) { _, which ->
                 when (which) {
                     0 -> openPhotoPicker()
@@ -456,7 +540,7 @@ class MainActivity : AppCompatActivity() {
                         updateCardSummaries()
                     }
                     2 -> {
-                        uris.forEach { uri -> runCatching { contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+                        uris.forEach(::removeStoredPhoto)
                         prefs.clearPhotoUris()
                         updateCardSummaries()
                     }
@@ -499,42 +583,91 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPhotoPicker() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        val candidates = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                    type = "image/*"
+                    putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 30)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                } to false)
+            }
+            add(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            } to false)
+            add(Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "image/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } to true)
         }
-        @Suppress("DEPRECATION")
-        startActivityForResult(intent, REQUEST_PHOTOS)
+        val resolvedCandidates = candidates.filter { (intent, _) -> intent.resolveActivity(packageManager) != null }
+        if (resolvedCandidates.isEmpty()) {
+            Toast.makeText(this, "This TV does not provide an image picker", Toast.LENGTH_LONG).show()
+            return
+        }
+        leavingForExternalActivity = true
+        for ((intent, requiresCopy) in resolvedCandidates) {
+            try {
+                photoPickerRequiresCopy = requiresCopy
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, REQUEST_PHOTOS)
+                return
+            } catch (_: Exception) {
+                // Continue to a compatible TV picker action.
+            }
+        }
+        leavingForExternalActivity = false
+        Toast.makeText(this, "Could not open the TV image picker", Toast.LENGTH_LONG).show()
     }
 
     @Deprecated("Handled for ACTION_OPEN_DOCUMENT compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PHOTOS) leavingForExternalActivity = false
         if (requestCode != REQUEST_PHOTOS || resultCode != RESULT_OK || data == null) return
         val selected = buildList {
             data.clipData?.let { clip -> for (index in 0 until clip.itemCount) add(clip.getItemAt(index).uri) }
             data.data?.let(::add)
         }.distinct().take(30)
         if (selected.isEmpty()) return
-        val accessFlags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        val uris = selected.mapNotNull { uri ->
-            runCatching {
-                contentResolver.takePersistableUriPermission(uri, accessFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                uri.toString()
-            }.getOrNull()
-        }
+        val uris = selected.mapNotNull(::persistOrCopyPhoto)
         if (uris.isEmpty()) {
             Toast.makeText(this, "Could not keep access to the selected photos", Toast.LENGTH_LONG).show()
             return
         }
-        prefs.getPhotoUris().filterNot { it in uris }.forEach { oldUri ->
-            runCatching { contentResolver.releasePersistableUriPermission(Uri.parse(oldUri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        }
+        prefs.getPhotoUris().filterNot { it in uris }.forEach(::removeStoredPhoto)
         prefs.setPhotoUris(uris)
         prefs.isPhotoSceneEnabled = true
         updateCardSummaries()
+    }
+
+    private fun persistOrCopyPhoto(uri: Uri): String? {
+        if (!photoPickerRequiresCopy) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                return uri.toString()
+            }
+        }
+        return runCatching {
+            val photoDirectory = File(filesDir, "selected_photos").apply { mkdirs() }
+            val destination = File(photoDirectory, "${UUID.randomUUID()}.img")
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(destination).use { output -> input.copyTo(output) }
+            } ?: return null
+            Uri.fromFile(destination).toString()
+        }.getOrNull()
+    }
+
+    private fun removeStoredPhoto(value: String) {
+        val uri = Uri.parse(value)
+        if (uri.scheme == "file") {
+            uri.path?.let { File(it).delete() }
+        } else {
+            runCatching { contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
     }
 
     private fun showScheduleTimePicker(isNightStart: Boolean) {
@@ -592,14 +725,13 @@ class MainActivity : AppCompatActivity() {
             "Selected as default: ${if (selected) "yes" else "no"}",
             "System screensaver enabled: ${if (enabled) "yes" else "no"}",
             "Direct settings permission: ${if (writePermission) "granted" else "not granted (ADB may be required)"}",
-            "\nTV manufacturers may apply their own idle timeout or hide third-party screensavers. Use Preview to check rendering; it does not prove that the TV will launch the service automatically."
+            "\nTV manufacturers may apply their own idle timeout or hide third-party screensavers. The live preview shows rendering but does not prove that the TV will launch the service automatically."
         ).joinToString("\n")
 
         AlertDialog.Builder(this)
             .setTitle("Screensaver setup check")
             .setMessage(report)
             .setPositiveButton("Set as default") { _, _ -> activateScreensaver() }
-            .setNeutralButton("Preview") { _, _ -> startActivity(Intent(this, PreviewActivity::class.java)) }
             .setNegativeButton("System settings") { _, _ -> openDreamSettingsOrExplain() }
             .show()
     }
@@ -613,12 +745,7 @@ class MainActivity : AppCompatActivity() {
     }.getOrDefault(false)
 
     private fun setupListeners() {
-        cardPreview.setOnClickListener {
-            val intent = Intent(this, PreviewActivity::class.java)
-            startActivity(intent)
-        }
-
-        cardDreamSettings.setOnClickListener { activateScreensaver() }
+        btnSetDefault.setOnClickListener { activateScreensaver() }
         cardSetupCheck.setOnClickListener { showSetupChecker() }
 
         cardDisplayMode.setOnClickListener {
@@ -682,6 +809,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun activateScreensaver() {
+        if (isCurrentlyDefaultDream() && isScreensaverEnabled()) {
+            Toast.makeText(this, "Ambient TV is already the default screensaver", Toast.LENGTH_SHORT).show()
+            return
+        }
         try {
             val selected = Settings.Secure.putString(contentResolver, "screensaver_components", DREAM_COMPONENT)
             val enabled = Settings.Secure.putInt(contentResolver, "screensaver_enabled", 1)
@@ -699,20 +830,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openDreamSettingsOrExplain() {
-        val intent = Intent(Settings.ACTION_DREAM_SETTINGS)
-        if (intent.resolveActivity(packageManager) != null) {
-            startActivity(intent)
-        } else {
-            Toast.makeText(
-                this,
-                "This TV does not expose screensaver settings here. Follow the ADB setup instructions in the project README.",
-                Toast.LENGTH_LONG
-            ).show()
+        val dreamSettings = Intent(Settings.ACTION_DREAM_SETTINGS)
+        val intent = if (dreamSettings.resolveActivity(packageManager) != null) dreamSettings else Intent(Settings.ACTION_SETTINGS)
+        if (intent.resolveActivity(packageManager) == null) {
+            Toast.makeText(this, "Open the TV's Settings and choose Ambient TV in its screensaver options.", Toast.LENGTH_LONG).show()
+            return
+        }
+        leavingForExternalActivity = true
+        runCatching { startActivity(intent) }.onFailure {
+            leavingForExternalActivity = false
+            Toast.makeText(this, "Open the TV's Settings and choose Ambient TV in its screensaver options.", Toast.LENGTH_LONG).show()
         }
     }
 
     override fun onDestroy() {
         activityScope.cancel()
+        inlineAmbientPreview.destroy()
         super.onDestroy()
     }
 }

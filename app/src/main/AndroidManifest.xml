@@ -36,13 +36,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Instant Fullscreen Preview Activity -->
-        <activity
-            android:name=".PreviewActivity"
-            android:exported="false"
-            android:screenOrientation="landscape"
-            android:theme="@style/Theme.AmbientScreensaver" />
-
         <!-- Ambient DreamService (Android Screensaver) -->
         <service
             android:name=".AmbientDreamService"

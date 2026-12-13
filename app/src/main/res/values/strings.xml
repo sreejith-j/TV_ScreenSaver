@@ -4,8 +4,6 @@
     <string name="screensaver_description">Modern ambient clock with live weather and burn-in protection.</string>
     
     <!-- UI Labels -->
-    <string name="title_preview">Preview Screensaver</string>
-    <string name="desc_preview">See how the ambient clock looks on your TV right now</string>
     <string name="title_settings">TV Screensaver Settings</string>
     <string name="desc_settings">Choose Ambient TV as your default screensaver</string>
     
