@@ -1,14 +1,32 @@
-*.iml
-.gradle
-/local.properties
+# Gradle and Kotlin local state
+.gradle/
+.kotlin/
+
+# Android Studio and machine-specific SDK configuration
 /.idea/
-.DS_Store
-/build
-/app/build
-/captures
-.externalNativeBuild
-.cxx
+*.iml
+/local.properties
+
+# Build outputs and generated native files
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+
+# Android packages and compiled artifacts
 *.apk
 *.aab
 *.ap_
 *.dex
+
+# Local signing credentials (never commit private keys)
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+key.properties
+
+# Operating system files
+.DS_Store
