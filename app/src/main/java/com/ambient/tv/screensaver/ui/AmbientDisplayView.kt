@@ -70,6 +70,7 @@ class AmbientDisplayView @JvmOverloads constructor(
     private var appliedDisplayMode: DisplayMode? = null
     private var appliedParticleMode: ParticleMode? = null
     private var inlinePreviewScale: Float? = null
+    private var ambientRunning = false
     private var photoIndex = 0
     private val photoRunnable = object : Runnable {
         override fun run() { showNextPhoto(); handler.postDelayed(this, 30_000L) }
@@ -136,6 +137,7 @@ class AmbientDisplayView @JvmOverloads constructor(
     }
 
     fun startAmbient() {
+        ambientRunning = true
         val cached = if (prefs.isWeatherEnabled) prefs.getCachedWeather() else null
         currentWeather = null
         applyThemeAndMode()
@@ -177,6 +179,7 @@ class AmbientDisplayView @JvmOverloads constructor(
     }
 
     fun stopAmbient() {
+        ambientRunning = false
         handler.removeCallbacks(tickerRunnable)
         handler.removeCallbacks(weatherRefreshRunnable)
         handler.removeCallbacks(photoRunnable)
@@ -406,6 +409,36 @@ class AmbientDisplayView @JvmOverloads constructor(
 
     fun setInlinePreviewScale(scale: Float) {
         inlinePreviewScale = scale.coerceIn(0.15f, 1f)
+    }
+
+    /** Immediately applies updated preferences to the settings-screen preview. */
+    fun refreshInlinePreview() {
+        appliedDisplayMode = null
+        appliedAccentColor = 0
+        appliedParticleMode = null
+        applyThemeAndMode()
+        updateDisplay()
+
+        val weather = if (prefs.isWeatherEnabled) {
+            currentWeather ?: prefs.getCachedWeather()
+        } else null
+        currentWeather = weather
+        if (weather != null) {
+            displayWeather(weather)
+        } else {
+            setWeatherMetricsVisible(false)
+            tvWeatherStatus.text = if (prefs.isWeatherEnabled) "Weather loading…" else "Weather is off"
+            tvWeatherStatus.visibility = View.VISIBLE
+            tvWeatherAttribution.visibility = View.GONE
+            tvWeatherSubtitle.visibility = View.GONE
+            tvWeatherDetails.visibility = View.GONE
+            tvSunriseSunset.visibility = View.GONE
+            hourlyForecastContainer.visibility = View.GONE
+        }
+        if (ambientRunning) {
+            handler.removeCallbacks(tickerRunnable)
+            tickerRunnable.run()
+        }
     }
 
     private fun updatePhotoScene() {

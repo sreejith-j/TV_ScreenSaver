@@ -198,7 +198,11 @@ class MainActivity : AppCompatActivity() {
 
         // Display mode
         val mode = prefs.displayMode
-        tvDisplayModeValue.text = "${mode.displayName} — ${mode.subtitle}"
+        tvDisplayModeValue.text = if (prefs.scheduleEnabled && prefs.isNightProfileActive()) {
+            "${mode.displayName} (day) · Preview: ${prefs.nightDisplayMode.displayName}"
+        } else {
+            "${mode.displayName} · Press OK to cycle"
+        }
 
         // Accent Theme
         val theme = prefs.accentTheme
@@ -276,6 +280,8 @@ class MainActivity : AppCompatActivity() {
         tvPhotoSceneValue.text = if (prefs.isPhotoSceneEnabled && photoCount > 0) "On · $photoCount selected photos" else "Off · $photoCount selected"
         tvSystemDimmingValue.text = if (prefs.allowSystemScreenDimming) "Allowed · device may still ignore app brightness" else "Blocked while active · app controls profile dimming"
         tvQuickPresetValue.text = "${prefs.displayMode.displayName} · ${if (prefs.isAuraEnabled) "aura" else "black background"} · ${prefs.particleMode.displayName}"
+
+        inlineAmbientPreview.refreshInlinePreview()
     }
 
     private fun weatherCacheSummary(): String {

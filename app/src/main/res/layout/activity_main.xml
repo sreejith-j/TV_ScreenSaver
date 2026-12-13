@@ -139,11 +139,11 @@
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="8dp"
                     android:fontFamily="sans-serif-medium"
-                    android:text="Display &amp; setup"
+                    android:text="Display &amp; appearance"
                     android:textColor="@color/text_tertiary"
                     android:textSize="14sp" />
 
-                <LinearLayout
+<LinearLayout
                     android:id="@+id/cardQuickPreset"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -169,8 +169,7 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
-                <!-- Card 2: Display Mode -->
-                <LinearLayout
+<LinearLayout
                     android:id="@+id/cardDisplayMode"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -200,8 +199,7 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
-                <!-- Card 3: Color Accent Theme -->
-                <LinearLayout
+<LinearLayout
                     android:id="@+id/cardAccentTheme"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -231,8 +229,7 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
-                <!-- Card 4: Background Aura Glow -->
-                <LinearLayout
+<LinearLayout
                     android:id="@+id/cardAuraGlow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -262,173 +259,7 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
-                <!-- Card 5: Live Weather Particle Effects -->
-                <LinearLayout
-                    android:id="@+id/cardParticles"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:background="@drawable/bg_card_selector"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Weather Particle Effects"
-                        android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
-
-                    <TextView
-                        android:id="@+id/tvParticlesValue"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:fontFamily="sans-serif"
-                        android:text="Auto (Matches Weather)"
-                        android:textColor="@color/text_accent"
-                        android:textSize="14sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/cardSetupCheck"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:background="@drawable/bg_card_selector"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Setup &amp; Compatibility Check"
-                        android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
-
-                    <TextView
-                        android:id="@+id/tvSetupCheckValue"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:fontFamily="sans-serif"
-                        android:text="Check service selection and system enable state"
-                        android:textColor="@color/text_accent"
-                        android:textSize="14sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/cardPhotoScene"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_card_selector"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Personal Photo Scene"
-                        android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
-                    <TextView
-                        android:id="@+id/tvPhotoSceneValue"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:text="Off · no photos selected"
-                        android:textColor="@color/text_accent"
-                        android:textSize="14sp" />
-                </LinearLayout>
-
-            </LinearLayout>
-
-            <!-- Right Column: Weather, Dimmer & Display Settings -->
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="14dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Weather &amp; profiles"
-                    android:textColor="@color/text_tertiary"
-                    android:textSize="14sp" />
-
-                <LinearLayout
-                    android:id="@+id/cardWeatherLocation"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:background="@drawable/bg_card_selector"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Weather and Location"
-                        android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
-
-                    <TextView
-                        android:id="@+id/tvWeatherLocationValue"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:fontFamily="sans-serif"
-                        android:text="Off · no location or weather requests"
-                        android:textColor="@color/text_accent"
-                        android:textSize="14sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/cardSchedule"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:background="@drawable/bg_card_selector"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Day &amp; Night Profiles"
-                        android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
-
-                    <TextView
-                        android:id="@+id/tvScheduleValue"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:fontFamily="sans-serif"
-                        android:text="Off · day settings are always used"
-                        android:textColor="@color/text_accent"
-                        android:textSize="14sp" />
-                </LinearLayout>
-
-                <LinearLayout
+<LinearLayout
                     android:id="@+id/cardDisplayScale"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -458,70 +289,7 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
-                <!-- Card 6: Weather Details (Detailed vs Compact) -->
-                <LinearLayout
-                    android:id="@+id/cardWeatherDetails"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:background="@drawable/bg_card_selector"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Weather Information"
-                        android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
-
-                    <TextView
-                        android:id="@+id/tvWeatherDetailsValue"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:fontFamily="sans-serif"
-                        android:text="Detailed (Feels Like • High/Low • Humidity)"
-                        android:textColor="@color/text_accent"
-                        android:textSize="14sp" />
-                </LinearLayout>
-
-                <!-- Card 7: Night Dimmer Mode -->
-                <LinearLayout
-                    android:id="@+id/cardNightDimmer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:background="@drawable/bg_card_selector"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="Circadian Night Dimmer"
-                        android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
-
-                    <TextView
-                        android:id="@+id/tvNightDimmerValue"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:fontFamily="sans-serif"
-                        android:text="Auto-dim at night (10 PM – 7 AM)"
-                        android:textColor="@color/text_accent"
-                        android:textSize="14sp" />
-                </LinearLayout>
-
-                <!-- Card 8: Time Format -->
-                <LinearLayout
+<LinearLayout
                     android:id="@+id/cardTimeFormat"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -551,8 +319,7 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
-                <!-- Card 9: Temperature Unit -->
-                <LinearLayout
+<LinearLayout
                     android:id="@+id/cardTempUnit"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -582,7 +349,7 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
-                <LinearLayout
+<LinearLayout
                     android:id="@+id/cardDateSeconds"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -612,8 +379,7 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
-                <!-- Card 10: Burn-in Protection -->
-                <LinearLayout
+<LinearLayout
                     android:id="@+id/cardBurnIn"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -642,7 +408,240 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
-                <LinearLayout
+
+
+
+
+
+
+
+
+            </LinearLayout>
+
+            <!-- Right Column: Weather, Dimmer & Display Settings -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="Weather &amp; behavior"
+                    android:textColor="@color/text_tertiary"
+                    android:textSize="14sp" />
+
+<LinearLayout
+                    android:id="@+id/cardWeatherLocation"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_card_selector"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Weather and Location"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:id="@+id/tvWeatherLocationValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:fontFamily="sans-serif"
+                        android:text="Off · no location or weather requests"
+                        android:textColor="@color/text_accent"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+<LinearLayout
+                    android:id="@+id/cardSchedule"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_card_selector"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Day &amp; Night Profiles"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:id="@+id/tvScheduleValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:fontFamily="sans-serif"
+                        android:text="Off · day settings are always used"
+                        android:textColor="@color/text_accent"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+<LinearLayout
+                    android:id="@+id/cardParticles"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_card_selector"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Weather Particle Effects"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:id="@+id/tvParticlesValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:fontFamily="sans-serif"
+                        android:text="Auto (Matches Weather)"
+                        android:textColor="@color/text_accent"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+<LinearLayout
+                    android:id="@+id/cardWeatherDetails"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_card_selector"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Weather Information"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:id="@+id/tvWeatherDetailsValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:fontFamily="sans-serif"
+                        android:text="Detailed (Feels Like • High/Low • Humidity)"
+                        android:textColor="@color/text_accent"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+<LinearLayout
+                    android:id="@+id/cardNightDimmer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_card_selector"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Circadian Night Dimmer"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:id="@+id/tvNightDimmerValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:fontFamily="sans-serif"
+                        android:text="Auto-dim at night (10 PM – 7 AM)"
+                        android:textColor="@color/text_accent"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+<LinearLayout
+                    android:id="@+id/cardSetupCheck"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_card_selector"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Setup &amp; Compatibility Check"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:id="@+id/tvSetupCheckValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:fontFamily="sans-serif"
+                        android:text="Check service selection and system enable state"
+                        android:textColor="@color/text_accent"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+<LinearLayout
+                    android:id="@+id/cardPhotoScene"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card_selector"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Personal Photo Scene"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp" />
+                    <TextView
+                        android:id="@+id/tvPhotoSceneValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="Off · no photos selected"
+                        android:textColor="@color/text_accent"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+<LinearLayout
                     android:id="@+id/cardSystemDimming"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -666,6 +665,17 @@
                         android:textColor="@color/text_accent"
                         android:textSize="14sp" />
                 </LinearLayout>
+
+
+
+
+
+
+
+
+
+
+
 
             </LinearLayout>
 
